@@ -74,3 +74,38 @@ Project steps:
   - promotions matter for some families only and are recorded only from April 2014;
   - many small-family series are intermittent;
   - three families carry 62% of sales.
+
+## Step 3: Backtest design and baselines
+
+- **Partial recording gaps need no further flag.** The BEVERAGES months recorded at about 75% of the usual share (21 months, 2013 to April 2015, share ratio 0.68 to 0.78) are all flagged by `find_recording_gaps` as recorded in part, and their rows carry `is_unrecorded`. BEVERAGES is the only family recorded in part. After May 2015 no month is incomplete, so the second step of the gap rule cannot fire there. `data.share_dips` therefore lists every large family below 80% of its usual share from June 2015 on. There are five family-months, all in December 2015 and December 2016 (BREAD/BAKERY, EGGS, MEATS). In both Decembers FROZEN FOODS sells about four times its usual share, so these are relative dips caused by December demand elsewhere, not missing records. Data from 2015-06-01 on is treated as fully recorded, and every fold window lies in that period.
+- **Eight rolling-origin folds, fixed before any model result.** Each fold trains on everything up to its cutoff and forecasts the next 16 days. The windows do not overlap.
+
+  | Fold | Role | Window |
+  |---|---|---|
+  | 1 | calibration | 2015-12-16 to 2015-12-31 |
+  | 2 | calibration | 2016-03-01 to 2016-03-16 |
+  | 3 | calibration | 2016-06-16 to 2016-07-01 |
+  | 4 | calibration | 2016-09-01 to 2016-09-16 |
+  | 5 | evaluation | 2016-12-16 to 2016-12-31 |
+  | 6 | evaluation | 2017-03-01 to 2017-03-16 |
+  | 7 | evaluation | 2017-05-16 to 2017-05-31 |
+  | 8 | evaluation | 2017-07-15 to 2017-07-30 |
+
+  - The four older folds calibrate intervals; the four newer ones compare models, intervals and ordering policies. Each group holds one year-end window (16 to 31 December, with the Christmas closure and the pre-Christmas peak) and three ordinary ones, so calibration has seen a December and so has the comparison.
+  - Windows start on the 1st or the 16th, so month starts and both paydays are tested. None touches the earthquake period, which is a one-off event, not a test of normal forecasting.
+  - The last evaluation window ends on the last development day, right before the holdout. Fold 1 still has more than a year of training history for the 364-day lag.
+  - The windows are defined in `backtest.WINDOW_STARTS`, checked by `check_folds` and saved to data/processed/folds.json. The file is write-once, like the holdout file: a rerun accepts the same folds and refuses different ones.
+- **One shared forecast table.** Every model writes `date, store_nbr, family, fold, model, forecast, actual` (interval columns are added when available), saved as parquet in data/processed/forecasts/. A fold covers every series whose first sale is on or before its cutoff, dormant series included. Series that start later are left out of that fold: 84 in fold 1, none in fold 8.
+- **Closed and unrecorded days are missing, both as inputs and as actuals.** Models read `sales_model` up to the cutoff with `is_closed` and `is_unrecorded` days set to missing (`backtest.model_history`), so a closed store is never averaged in as zero demand. The `actual` column is missing on those rows too, and metrics score only rows with a known actual. Closed rows stay in the table so every fold is a full grid. Christmas falls in folds 1 and 5, and stores 18 and 25 are closed through fold 4 (992 rows). No window contains an unrecorded row; building the actuals asserts this.
+- **Five baselines on all series and folds, clipped at zero.** They read a date x series matrix cut at the cutoff, so no later value can reach them, and a test changes every value after the cutoff and checks that the forecasts stay the same.
+  - naive: the last open, recorded value.
+  - seasonal naive: the same weekday in the last week, or an earlier week, up to four back, if that day was closed.
+  - 7 and 28-day moving averages.
+  - seasonal moving average: the mean of the same weekday over the last four weeks.
+  - A series with no usable day in a baseline's window (a store closed through the cutoff) falls back to its naive value; in fold 4 this applies to 62 series for the 7-day mean.
+- **Metrics are pooled WAPE, series-averaged MASE and relative bias** (`src/metrics.py`).
+  - WAPE weighs series by volume.
+  - MASE divides each series' mean absolute error by its in-sample seasonal naive error (lag 7) on data up to the cutoff, then averages over series, so every series counts equally. At most one series per fold has a zero scale; it is skipped and counted.
+  - Bias is total forecast minus total actual over total actual, so a positive value means over-forecasting.
+  - The MASE scales are saved per fold for later steps. RMSLE and the breakdowns are added in Step 6.
+- **The seasonal moving average is the baseline to beat.** Mean over the evaluation folds: WAPE 0.177, MASE 1.16, bias -0.06. The other baselines have a WAPE of 0.217 to 0.296. The seasonal naive collapses in fold 6, whose cutoff week holds the Carnival holidays. Every baseline under-forecasts the year-end folds (WAPE about 0.27 to 0.35, bias about -0.2). The per-fold results are in reports/backtest_comparison.csv, the first rows of the comparison table.

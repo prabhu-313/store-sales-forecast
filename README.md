@@ -25,10 +25,11 @@ python -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-With the Kaggle CSVs in data/raw/, build the cleaned panel in data/processed/:
+With the Kaggle CSVs in data/raw/, build the cleaned panel in data/processed/, then the backtest folds and baseline forecasts (run the notebooks one at a time, in order):
 
 ```powershell
 .venv\Scripts\python.exe -m nbconvert --to notebook --execute --inplace notebooks/01_data_and_exploration.ipynb
+.venv\Scripts\python.exe -m nbconvert --to notebook --execute --inplace notebooks/02_models_and_backtests.ipynb
 .venv\Scripts\python.exe -m pytest -q
 ```
 
