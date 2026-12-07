@@ -422,6 +422,26 @@ def plot_total_sales(totals: pd.DataFrame, shaded_months: list[pd.Period] = ()) 
     return fig
 
 
+def plot_fold_windows(totals: pd.DataFrame, folds: pd.DataFrame, holdout_start: pd.Timestamp) -> plt.Figure:
+    """Backtest windows over the development sales level; the holdout only as a line."""
+    fig, ax = plt.subplots(figsize=(10, 3.8))
+    ax.plot(totals.index, totals["ma28"], color=INK_SECONDARY, linewidth=1.5)
+    colors = {"calibration": SERIES_COLORS[1], "evaluation": SERIES_COLORS[0]}
+    for role, color in colors.items():
+        for i, fold in enumerate(folds[folds["role"] == role].itertuples()):
+            ax.axvspan(fold.window_start, fold.window_end + pd.Timedelta(days=1), color=color, alpha=0.6,
+                       linewidth=0, label=f"{role} window" if i == 0 else None)
+            ax.text(fold.window_start + pd.Timedelta(days=8), 0.97, str(fold.fold), transform=ax.get_xaxis_transform(),
+                    fontsize=8, color=INK, ha="center", va="top")
+    ax.axvline(holdout_start, color=INK, linewidth=1, linestyle="--", label="holdout starts")
+    ax.yaxis.set_major_formatter(FuncFormatter(_millions))
+    ax.set_ylim(bottom=0)
+    ax.legend(frameon=False, fontsize=9, labelcolor=INK_SECONDARY, loc="lower left")
+    _style(ax, "Backtest folds", "16-day forecast windows; line: 28-day mean of daily sales in families recorded every month")
+    fig.tight_layout()
+    return fig
+
+
 def plot_weekly_pattern(index: pd.DataFrame, families: list[str]) -> plt.Figure:
     fig, ax = plt.subplots(figsize=(7, 4))
     for color, family in zip(SERIES_COLORS, families):

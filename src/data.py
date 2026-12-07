@@ -609,6 +609,25 @@ def find_recording_gaps(panel: pd.DataFrame, fit_end: pd.Timestamp) -> pd.DataFr
     return out.sort_values(["month", "family"]).reset_index(drop=True)
 
 
+def share_dips(panel: pd.DataFrame, fit_end: pd.Timestamp, since: pd.Timestamp) -> pd.DataFrame:
+    """Large families below GAP_PARTIAL of their usual share in months from `since`.
+
+    Used to check whether partial recording gaps remain outside the flagged
+    months. Next to each dip it lists the family whose share rose most that
+    month: a dip caused by another family selling more is demand, not a gap.
+    """
+    ratio, usual = family_share_ratio(panel, fit_end)
+    ratio = ratio[ratio.index >= pd.Period(since, "M")]
+    large = ratio.loc[:, usual > GAP_LARGE_FAMILY]
+    dips = large.stack()
+    dips = dips[dips < GAP_PARTIAL].rename("share_ratio").reset_index().rename(columns={"date": "month"})
+    top_rise = ratio.idxmax(axis=1)
+    dips["largest_rise"] = dips["month"].map(top_rise).astype(str)
+    dips["largest_rise_ratio"] = dips["month"].map(ratio.max(axis=1))
+    dips["family"] = dips["family"].astype(str)
+    return dips
+
+
 def add_sales_model(
     panel: pd.DataFrame,
     errors: pd.DataFrame = CONFIRMED_RECORDING_ERRORS,
