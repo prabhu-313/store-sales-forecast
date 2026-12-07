@@ -15,7 +15,7 @@ Project steps:
 ## Step 0: Project setup
 
 - **Python 3.13.** The only interpreter installed on the development machine; every package used has wheels for it.
-- **Only direct dependencies are pinned.** requirements.txt lists the 15 packages the project imports or runs, each at the exact installed version. Transitive dependencies are resolved by pip, which keeps the file short and readable while fixing the versions that matter for results.
+- **Only direct dependencies are pinned.** requirements.txt lists the 16 packages the project imports or runs, each at the exact installed version (joblib, installed with scikit-learn, was added in Step 4 when the statistical models started to import it for caching and parallel fits). Transitive dependencies are resolved by pip, which keeps the file short and readable while fixing the versions that matter for results.
 - **Tools run as modules** (`.venv\Scripts\python.exe -m <tool>`), because antivirus software on the development machine blocks the launcher executables in the virtual environment.
 - **Raw data lives in data/raw/ and is never committed.** It is downloaded with the Kaggle CLI, the archive is listed before extraction, and the zip is deleted afterwards. The raw file inventory is in docs/data_quality_log.md.
 
@@ -109,3 +109,59 @@ Project steps:
   - Bias is total forecast minus total actual over total actual, so a positive value means over-forecasting.
   - The MASE scales are saved per fold for later steps. RMSLE and the breakdowns are added in Step 6.
 - **The seasonal moving average is the baseline to beat.** Mean over the evaluation folds: WAPE 0.177, MASE 1.16, bias -0.06. The other baselines have a WAPE of 0.217 to 0.296. The seasonal naive collapses in fold 6, whose cutoff week holds the Carnival holidays. Every baseline under-forecasts the year-end folds (WAPE about 0.27 to 0.35, bias about -0.2). The per-fold results are in reports/backtest_comparison.csv, the first rows of the comparison table.
+
+## Step 4: Statistical models (statsmodels)
+
+- **Per-series models on the 24 chosen series, on the same eight folds.** Logic is in `src/stat_models.py`, results in Part 2 of notebook 02. Each series is fitted separately for every fold on the last 728 days (104 weeks) up to the cutoff, the two-year window foreseen in Step 2. The target is `sales_model` with closed and unrecorded days missing, as for the baselines. statsmodels' state space models skip missing days in the Kalman filter, so nothing is imputed.
+- **ETS is statsmodels' state space `ExponentialSmoothing`** (additive errors, weekly season of 7), because it accepts missing days; the other ETS implementations do not.
+  - Candidates are no trend and a damped additive trend. Multiplicative behaviour comes from the log1p transform instead.
+  - The initial states are concentrated out of the likelihood (`initialization_method="concentrated"`). With the default optimized start, 38 of 192 series-folds had no usable candidate: the likelihood came out missing when the window opened with a long unrecorded stretch (fold 1: 286 to 317 missing days for BEVERAGES and PRODUCE). The concentrated start fits these windows, needs fewer parameters and was faster.
+- **SARIMAX inputs, all known in advance for the target date:**
+  - log1p of `onpromotion`;
+  - Carnival as its own flag (new `data.carnival_dates`), because it moves with Easter and its week broke the seasonal naive in fold 6. Other national holidays get a separate flag;
+  - regional, local and additional holidays, work days and events at the store's location, kept separate by type as Step 2 recommended;
+  - paydays;
+  - days 1 to 5 of the month (where Step 2 measured +10 to 15%);
+  - the earthquake period. It is never set in a forecast window, but it stops April and May 2016 from distorting the other coefficients.
+  
+  An input that is constant, or a flag set on fewer than two days in the training window, is dropped for that fit, because it cannot be estimated.
+- **Candidates and choice by AIC on the fold's training data only.**
+  - SARIMAX has a seasonal (1,0,1) part at period 7. The non-seasonal candidates are (1,0,0) and (1,0,1) with a constant, and (0,1,1) and (1,1,1) without one (a constant after differencing would be a drift extrapolating growth).
+  - AIC across differencing orders is only approximately comparable, because the differenced models leave their first observations out of the likelihood. With about 700 observed days per window this difference is small.
+  - Fits whose optimizer converged are preferred.
+  - SARIMA is the order and transform chosen for SARIMAX refitted without inputs, so the comparison isolates the inputs.
+- **log1p is tried where swings are large,** meaning the coefficient of variation of the training days is above 0.5. The rule was fixed before any fit; it flagged 14 of the 24 series in fold 8 and 107 of 192 series-folds overall.
+  - Raw and log1p candidates are compared by AIC on the sales scale: the log-likelihood is corrected by the Jacobian of the transform, a sum of log1p(y), and for raw fits by the rescaling below.
+  - log1p won every time it was tried.
+- **Raw series are divided by their training mean before fitting.** In a test on the largest series (BEVERAGES in store 6, sales in the thousands), the unscaled fits did not converge and one candidate raised a linear algebra error; rescaled to a mean of 1, every candidate converged. The AIC correction above undoes the rescaling, which a test confirms against a direct fit.
+- **Back-transform bias of log1p fits.** `expm1` of a log-scale forecast is the median, which lies below the mean for skewed series. Each fit keeps the forecast variance on the log scale, so the lognormal mean `expm1(mu + var / 2)` is available without refitting.
+  - **The rule, fixed before the bias was seen:** if, on the calibration folds, a model's log1p fits had a pooled relative bias at least 2 percentage points below its raw fits (median forecast), the mean becomes that model's point forecast on every fold.
+  - **Measured on the calibration folds:** log1p -0.29 (ETS), -0.25 (SARIMA) and -0.22 (SARIMAX), against -0.07, -0.04 and -0.03 for raw fits. The mean is therefore used for all three models; it lowers the calibration bias of log1p fits by about a fifth, to -0.23, -0.19 and -0.17.
+  - **What remains is mostly not the transform:** it comes from FROZEN FOODS in store 49 at the year end and from two school-supply series with school-season peaks. For SARIMAX, 7 of the 14 log1p series end within 4% of zero total bias.
+  - log1p and raw fits are on different series, so the comparison is indicative.
+  - The intervals stay quantiles (`expm1` of the log-scale bounds). The table keeps `forecast_median` next to `forecast` for audit. No point forecast falls outside its interval.
+- **Intervals are the models' own 80% intervals,** transformed back and clipped at zero like the forecasts. Their coverage is measured in Step 6.
+- **Saved outputs:**
+  - data/processed/forecasts/stat_models.parquet: 9,216 rows (24 series x 8 folds x 16 days x 3 models), in the shared format plus `forecast_median`, `lower_80` and `upper_80`;
+  - data/processed/forecasts/stat_fits.parquet: the chosen specification, transform, AIC, convergence and Ljung-Box p-value per fold, series and model;
+  - reports/stat_comparison.csv: per-fold WAPE, MASE and bias of the statistical models and the five baselines on the same 24 series. The baseline rows are taken from the Step 3 table, not refitted.
+- **Fits are cached and run in parallel.**
+  - Each candidate fit is cached with `joblib.Memory` in models/cache/stat_models, keyed on a hash of its inputs. The inputs are passed as plain arrays, because the hash of a pandas object changed after being sent to a worker process, which defeated the cache.
+  - Fits run in 4 worker processes (one per physical core) with one linear algebra thread each, which stops the workers from competing for the same cores.
+  - The full run takes about 80 minutes and a cached rerun of the notebook about 2 minutes. Each worker holds only its own small series, so memory stays low.
+  - Before the run, a limit of about 45 minutes was set, beyond which the SARIMAX candidate list would be cut. The full run exceeded it, but the list was kept: all four orders won regularly, and choosing which to drop from results already seen would have been selection on model output. Since the fits are cached, the cost is paid once.
+- **Diagnostics.** Ljung-Box at lag 14 is computed on the standardised one-step residuals, with the degrees of freedom reduced by the number of dynamic parameters. It is written out in `stat_models.ljung_box_pvalue` because statsmodels' version returns nan as soon as a closed day leaves a gap.
+  - Most fits on regular series reject white noise (62% for SARIMAX and SARIMA, 78% for ETS): the models leave short-lag structure unused.
+  - On intermittent series 40 to 46% reject, because their residuals are mostly zeros broken by unpredictable spikes.
+- **Results on the evaluation folds (mean WAPE, MASE, bias), on the 24 series:**
+
+  | Model | WAPE | MASE | Bias |
+  |---|---|---|---|
+  | seasonal moving average (best baseline) | 0.165 | 1.12 | -0.06 |
+  | ETS | 0.156 | 1.00 | -0.08 |
+  | SARIMA | 0.146 | 0.98 | -0.04 |
+  | SARIMAX | 0.137 | 0.90 | -0.05 |
+
+  - SARIMAX has the lowest MASE in every fold and the lowest WAPE in six of eight. The inputs lower MASE against SARIMA in all eight folds, most in fold 7, which contains a moved national holiday and a month end.
+  - The statistical models work well on regular series with a stable weekly cycle, at any volume. They fail on sparse series (HOME APPLIANCES in store 17, HARDWARE in store 35), where no statistical model beats the seasonal moving average because a Gaussian model with a continuous level cannot represent mostly zero sales with rare units.
+  - The year-end folds remain the hardest for every model.
