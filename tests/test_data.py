@@ -126,6 +126,70 @@ def test_regional_and_local_holidays_match_location_only():
     assert not calendar.duplicated(["date", "store_nbr"]).any()
 
 
+def test_holdout_range_is_saved_once_and_loaded(tmp_path):
+    path = tmp_path / "holdout.json"
+    record = data.save_holdout_range(pd.Timestamp("2017-08-15"), path=path)
+    assert record["start"] == "2017-07-31" and record["days"] == data.HORIZON_DAYS
+    assert data.load_holdout_range(path) == (pd.Timestamp("2017-07-31"), pd.Timestamp("2017-08-15"))
+    assert data.development_end(path) == pd.Timestamp("2017-07-30")
+    # Saving the same range again is a no-op; a different range is refused.
+    data.save_holdout_range(pd.Timestamp("2017-08-15"), path=path)
+    with pytest.raises(ValueError):
+        data.save_holdout_range(pd.Timestamp("2017-08-20"), path=path)
+
+
+def test_sales_model_replaces_only_listed_errors_with_prior_median():
+    # Day 5 is the error; day 6 is a large value after it that must not be used.
+    sales = [10, 20, 30, 0, 9999, 500, 40]
+    panel = make_train(daily(1, "A", "2015-01-01", sales) + daily(1, "B", "2015-01-01", sales))
+    panel["is_closed"] = False
+    panel.loc[panel["date"] == "2015-01-04", "is_closed"] = True  # closed days are ignored
+    errors = pd.DataFrame(
+        {"store_nbr": [1], "family": ["A"], "date": [pd.Timestamp("2015-01-05")], "evidence": [""]}
+    )
+    out = data.add_sales_model(panel, errors)
+
+    fixed = out[(out["family"] == "A") & (out["date"] == "2015-01-05")]
+    assert fixed["sales_model"].item() == 20  # median of 10, 20, 30
+    assert fixed["sales"].item() == 9999  # raw value kept
+    assert out["is_corrected"].sum() == 1
+    others = out[~out["is_corrected"]]
+    assert (others["sales_model"] == others["sales"]).all()
+
+
+def monthly_panel(levels):
+    """levels: {family: [daily sales in month 1, month 2, ...]} for one store, from January 2015."""
+    rows = []
+    for family, per_month in levels.items():
+        for month, value in enumerate(per_month, start=1):
+            start = pd.Timestamp(2015, month, 1)
+            rows += daily(1, family, start, [value] * start.days_in_month)
+    panel = make_train(rows)
+    panel["is_closed"] = False
+    return panel
+
+
+def test_recording_gaps_need_a_real_part_of_sales_missing():
+    panel = monthly_panel(
+        {
+            "BIG": [100, 100, 0, 100, 100, 100],  # not recorded in month 3
+            "PART": [100, 100, 50, 100, 100, 100],  # recorded in part in month 3
+            "STEADY": [400, 400, 400, 400, 400, 400],  # most of the store, recorded throughout
+            "TINY": [1, 1, 1, 1, 0, 1],  # a quiet month of a tiny family is not a gap
+        }
+    )
+    gaps = data.find_recording_gaps(panel, fit_end=pd.Timestamp("2015-06-30"))
+    flagged = set(zip(gaps["family"], gaps["month"].astype(str), gaps["kind"]))
+    assert flagged == {("BIG", "2015-03", "not recorded"), ("PART", "2015-03", "recorded in part")}
+
+    out = data.add_sales_model(panel, errors=data.CONFIRMED_RECORDING_ERRORS.iloc[:0], gaps=gaps)
+    in_gap = out["is_unrecorded"]
+    assert in_gap.sum() == 2 * 31  # both families for every day of March
+    assert out.loc[in_gap, "sales_model"].isna().all()
+    assert out.loc[~in_gap, "sales_model"].notna().all()
+    assert (out["sales"] == panel["sales"]).all()
+
+
 def test_payday_flags():
     df = pd.DataFrame({"date": pd.to_datetime(["2016-02-15", "2016-02-28", "2016-02-29"])})
     df = data.add_payday_flags(df)

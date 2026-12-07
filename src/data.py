@@ -6,6 +6,7 @@ dates only, then applied mechanically to every row. That keeps the final
 holdout from shaping the cleaning.
 """
 
+import json
 from pathlib import Path
 
 import duckdb
@@ -15,6 +16,8 @@ import pandas as pd
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 RAW_DIR = PROJECT_ROOT / "data" / "raw"
 PROCESSED_DIR = PROJECT_ROOT / "data" / "processed"
+PANEL_PATH = PROCESSED_DIR / "panel.parquet"
+HOLDOUT_PATH = PROCESSED_DIR / "holdout.json"
 
 HORIZON_DAYS = 16  # forecast horizon, and the length of the final holdout
 REFERENCE_SALES_TOTAL = 1_073_644_952.2  # sum of train.csv sales, measured in Step 0
@@ -111,9 +114,57 @@ def load_test_date_range() -> tuple[pd.Timestamp, pd.Timestamp]:
     return pd.Timestamp(df.loc[0, "first"]), pd.Timestamp(df.loc[0, "last"])
 
 
-def development_end(train: pd.DataFrame) -> pd.Timestamp:
-    """Last development date: everything after it is the final holdout."""
-    return train["date"].max() - pd.Timedelta(days=HORIZON_DAYS)
+# ------------------------------------------------------ final holdout
+
+
+def last_train_date() -> pd.Timestamp:
+    df = _query(f"SELECT MAX(CAST(date AS DATE)) AS last FROM read_csv('{_csv('train.csv')}', header = true)")
+    return pd.Timestamp(df.loc[0, "last"])
+
+
+def save_holdout_range(last_date: pd.Timestamp | None = None, path: Path = HOLDOUT_PATH) -> dict:
+    """Write the final holdout (the last HORIZON_DAYS dates of train.csv) to a file.
+
+    Write-once: an existing file is checked, never overwritten, so the holdout
+    cannot drift if the raw data or this code changes later.
+    """
+    last_date = last_train_date() if last_date is None else pd.Timestamp(last_date)
+    start = last_date - pd.Timedelta(days=HORIZON_DAYS - 1)
+    record = {
+        "start": start.date().isoformat(),
+        "end": last_date.date().isoformat(),
+        "days": HORIZON_DAYS,
+        "source": f"last {HORIZON_DAYS} dates of train.csv",
+    }
+    if path.exists():
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        if saved != record:
+            raise ValueError(f"{path.name} already holds a different holdout: {saved}")
+        return saved
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    return record
+
+
+def load_holdout_range(path: Path = HOLDOUT_PATH) -> tuple[pd.Timestamp, pd.Timestamp]:
+    """First and last date of the final holdout, read from the saved file."""
+    record = json.loads(path.read_text(encoding="utf-8"))
+    return pd.Timestamp(record["start"]), pd.Timestamp(record["end"])
+
+
+def development_end(path: Path = HOLDOUT_PATH) -> pd.Timestamp:
+    """Last development date: the day before the saved holdout starts."""
+    return load_holdout_range(path)[0] - pd.Timedelta(days=1)
+
+
+def load_development_panel(columns: list[str] | None = None) -> pd.DataFrame:
+    """The saved panel without the holdout: those rows are never read into memory."""
+    end = development_end()
+    if columns is not None and "date" not in columns:
+        columns = ["date", *columns]
+    panel = pd.read_parquet(PANEL_PATH, columns=columns, filters=[("date", "<=", end)])
+    assert panel["date"].max() <= end, "holdout rows were loaded"
+    return panel
 
 
 # ------------------------------------------------------------ the grid
@@ -490,6 +541,110 @@ def compare_rule_fits(
     return pd.DataFrame(out, columns=["rule", "fitted_on_development", "fitted_on_all_dates", "rows_that_differ"])
 
 
+# ------------------------------------------------ corrected model input
+
+
+# Values confirmed as recording errors by the outlier review, with the evidence.
+# A ratio threshold alone cannot confirm an error: real level shifts (store 24
+# PRODUCE) and one-day bulk orders also sit far above their local level.
+CONFIRMED_RECORDING_ERRORS = pd.DataFrame(
+    [
+        (
+            39,
+            "MEATS",
+            "2016-10-07",
+            "89,576 kg, about 500x the prior 28-day median; days around it 120 to 224; "
+            "no promotion, holiday or earthquake; one isolated day with no level shift",
+        ),
+    ],
+    columns=["store_nbr", "family", "date", "evidence"],
+).astype({"store_nbr": "int16", "date": "datetime64[ns]"})
+
+CORRECTION_WINDOW_DAYS = 28
+
+# Recording gaps: calendar months in which some families were not recorded, or
+# only in part, in every store. Shares of total sales are compared rather than
+# levels, so growth and the December peak do not look like gaps.
+GAP_NEAR_ZERO = 0.10  # below this fraction of its usual share a family looks unrecorded
+GAP_MISSING_SHARE = 0.05  # a month is incomplete when near-zero families usually hold this much of sales
+GAP_LARGE_FAMILY = 0.01  # usual share above which a family's share is stable enough to judge
+GAP_PARTIAL = 0.80  # in an incomplete month, a large family below this fraction is flagged
+
+
+def family_share_ratio(panel: pd.DataFrame, fit_end: pd.Timestamp) -> tuple[pd.DataFrame, pd.Series]:
+    """Each family's share of monthly sales divided by its usual (median) share.
+
+    Returns the month x family ratio table and the usual share per family.
+    Open days up to fit_end only; raw sales, since this judges the recording.
+    """
+    rows = panel[(panel["date"] <= fit_end) & ~panel["is_closed"]]
+    totals = rows.groupby([rows["date"].dt.to_period("M"), "family"], observed=True)["sales"].sum().unstack()
+    share = totals.div(totals.sum(axis=1), axis=0)
+    usual = share.median()
+    return share / usual, usual
+
+
+def find_recording_gaps(panel: pd.DataFrame, fit_end: pd.Timestamp) -> pd.DataFrame:
+    """Family-months that were not recorded or only in part, by a two-step rule.
+
+    1. A month is incomplete when the families near zero in it (below
+       GAP_NEAR_ZERO of their usual share) usually hold at least
+       GAP_MISSING_SHARE of sales. One sparse family having a quiet month does
+       not qualify; a recording failure removes a real part of the store.
+    2. In incomplete months, the near-zero families are flagged, and so is
+       every large family (usual share above GAP_LARGE_FAMILY) below
+       GAP_PARTIAL of its usual share: it was recorded only in part.
+    """
+    ratio, usual = family_share_ratio(panel, fit_end)
+    # A family with no rows in a month (before its first recorded sale) counts as near zero.
+    near_zero = ratio.fillna(0) < GAP_NEAR_ZERO
+    missing_share = near_zero.mul(usual, axis=1).sum(axis=1)
+    incomplete = missing_share >= GAP_MISSING_SHARE
+    partial = (ratio < GAP_PARTIAL) & (usual > GAP_LARGE_FAMILY)
+    flagged = (near_zero | partial) & incomplete.to_numpy()[:, None] & ratio.notna()
+    out = pd.DataFrame({"share_ratio": ratio.stack(), "flagged": flagged.stack()}).reset_index()
+    out = out[out["flagged"]].drop(columns="flagged").rename(columns={"date": "month"})
+    out["kind"] = np.where(out["share_ratio"] < GAP_NEAR_ZERO, "not recorded", "recorded in part")
+    out["family"] = out["family"].astype(str)
+    return out.sort_values(["month", "family"]).reset_index(drop=True)
+
+
+def add_sales_model(
+    panel: pd.DataFrame,
+    errors: pd.DataFrame = CONFIRMED_RECORDING_ERRORS,
+    gaps: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """Add sales_model: sales with confirmed recording errors replaced.
+
+    Each error becomes the median of the same series' open days in the
+    CORRECTION_WINDOW_DAYS before it. Looking only backward means the corrected
+    value carries no information from after its date into any backtest fold.
+    Rows in a recording gap (family-months from find_recording_gaps) become
+    missing in sales_model and are flagged is_unrecorded: their zeros are not
+    sales, so they must be neither targets nor lags.
+    Raw sales stay unchanged in the sales column.
+    """
+    panel["sales_model"] = panel["sales"].astype("float64")
+    panel["is_corrected"] = False
+    panel["is_unrecorded"] = False
+    if gaps is not None and len(gaps):
+        family_month = pd.MultiIndex.from_arrays([panel["family"].astype(str), panel["date"].dt.to_period("M")])
+        in_gap = family_month.isin(pd.MultiIndex.from_frame(gaps[["family", "month"]]))
+        panel["is_unrecorded"] = in_gap
+        panel.loc[in_gap, "sales_model"] = np.nan
+    for error in errors.itertuples():
+        in_series = (panel["store_nbr"] == error.store_nbr) & (panel["family"] == error.family)
+        window_start = error.date - pd.Timedelta(days=CORRECTION_WINDOW_DAYS)
+        before = in_series & panel["date"].between(window_start, error.date - pd.Timedelta(days=1))
+        target = in_series & (panel["date"] == error.date)
+        if target.sum() != 1:
+            raise ValueError(f"recording error not found once in the panel: {error}")
+        replacement = panel.loc[before & ~panel["is_closed"], "sales"].median()
+        panel.loc[target, "sales_model"] = replacement
+        panel.loc[target, "is_corrected"] = True
+    return panel
+
+
 # ---------------------------------------------------------- the panel
 
 
@@ -498,8 +653,12 @@ def build_panel() -> tuple[pd.DataFrame, dict]:
     train = load_train()
     stores = load_stores()
     holidays = load_holidays()
-    dev_end = development_end(train)
+    dev_end = development_end()  # from the saved holdout file
     last_date = train["date"].max()
+    holdout_start, holdout_end = load_holdout_range()
+    holdout_days = (holdout_end - holdout_start).days + 1
+    if holdout_end != last_date or holdout_days != HORIZON_DAYS:
+        raise ValueError("saved holdout does not match train.csv")
     _, test_end = load_test_date_range()
 
     report = {
@@ -537,6 +696,11 @@ def build_panel() -> tuple[pd.DataFrame, dict]:
     panel = join_stores(panel, stores)
 
     panel = panel.sort_values(KEY).reset_index(drop=True)
+    report["recording_gaps"] = find_recording_gaps(panel, dev_end)
+    panel = add_sales_model(panel, gaps=report["recording_gaps"])
+    report["corrected_rows"] = panel.loc[
+        panel["is_corrected"], ["store_nbr", "family", "date", "sales", "sales_model"]
+    ]
     report["outliers"] = review_outliers(panel, dev_end)
     report["fractional_families"] = fractional_sales_by_family(panel, dev_end)
     report["rule_fit_comparison"] = compare_rule_fits(grid, panel, dev_end, last_date)
@@ -564,8 +728,15 @@ def check_panel(panel: pd.DataFrame, report: dict) -> None:
     accounted = original_rows + report["leading_zero_rows"] + report["inactive_rows"]
     assert accounted == report["raw_rows"], "rows do not add up to train.csv"
 
+    # The model input differs from raw sales only on confirmed recording errors
+    # (replaced) and in recording gaps (missing).
+    assert panel["sales_model"].isna().equals(panel["is_unrecorded"]), "sales_model missing off the gaps"
+    differs = (panel["sales_model"] != panel["sales"]) & ~panel["is_unrecorded"]
+    assert differs.equals(panel["is_corrected"]), "sales_model differs off the corrected rows"
+    assert len(report["corrected_rows"]) == len(CONFIRMED_RECORDING_ERRORS), "a correction is missing"
+
     assert (panel["sales"] >= 0).all(), "negative sales"
-    assert not panel.isna().any().any(), "missing values in the panel"
+    assert not panel.drop(columns="sales_model").isna().any().any(), "missing values in the panel"
     assert panel.loc[panel["row_inserted"], "is_closed"].all(), "an inserted day is not marked closed"
 
     closed_store_days = panel.loc[panel["is_closed"], ["store_nbr", "date"]].drop_duplicates()
@@ -579,7 +750,7 @@ def save_processed(panel: pd.DataFrame, report: dict) -> dict[str, Path]:
     """Write the panel and its side tables to data/processed/."""
     PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
     paths = {
-        "panel": PROCESSED_DIR / "panel.parquet",
+        "panel": PANEL_PATH,
         "holiday_calendar": PROCESSED_DIR / "holiday_calendar.parquet",
         "series_status": PROCESSED_DIR / "series_status.csv",
         "oil": PROCESSED_DIR / "oil.parquet",
