@@ -14,7 +14,7 @@ Downloaded with the Kaggle CLI (competition `store-sales-time-series-forecasting
 | holidays_events.csv | 22,309 | 350 | date, type, locale, locale_name, description, transferred | 2012-03-02 to 2017-12-26 (312 dates) |
 | transactions.csv | 1,552,637 | 83,488 | date, store_nbr, transactions | 2013-01-01 to 2017-08-15 (1,682 dates) |
 
-First observations, to be acted on in Step 1:
+First observations (each is resolved in the Step 1 table below):
 
 - train.csv has 54 stores, 33 families and 1,782 series, with exactly 1,782 rows on every date present.
 - Four calendar dates are absent from train.csv: 25 December 2013, 2014, 2015 and 2016. Each is missing for every store, not only some.
@@ -25,3 +25,31 @@ First observations, to be acted on in Step 1:
 - transactions.csv has no rows for 1 January 2016 and 3 January 2016, and 83,488 store-days against 83,606 store-days with positive sales in train.csv.
 - holidays_events.csv: 31 dates carry more than one entry; types are Holiday (221), Event (56), Additional (51), Transfer (12), Bridge (5) and Work Day (5); locales are National (174), Local (152) and Regional (24); 12 rows are marked transferred.
 - test.csv ids continue from train.csv (3,000,888 to 3,029,399) and cover all 1,782 series on each of its 16 dates.
+
+## Cleaning (Step 1)
+
+Every rule that depends on sales values was fitted on development dates only (up to 2017-07-30, the day before the final 16-day holdout) and then applied to all rows. Refitting each rule on all dates gives the same inactive series, first-sale dates and closures (see the last row). Counts come from notebooks/01_data_and_exploration.ipynb.
+
+| Issue | Rows affected | Decision | Reason |
+|---|---|---|---|
+| 25 December 2013 to 2016 missing for every store | 7,128 grid rows inserted; 5,820 remain after leading zeros are dropped | Inserted with sales 0, `row_inserted`, `is_closed`, reason `christmas`; not used as training targets or in metrics | Stores are closed on Christmas Day; explicit rows keep each series' calendar unbroken |
+| 1 January: whole stores with zero sales | 196 store-days (45, 47, 52 and 52 stores in 2014 to 2017); 5,686 panel rows | Marked `is_closed`, reason `new_year`; sales stay 0 | A store selling nothing in all 33 families is closed, not facing zero demand; the stores that do open sell very little |
+| 1 January 2013 is the first date of the data | Stores with no sale that day | Counted as leading zeros and dropped | A store's opening date is its first sale, so the day before cannot be told apart from "not open yet" |
+| Temporary store closures (whole store at zero on other dates) | 9 runs, 405 store-days, 12,209 panel rows: store 18 (110 days, 2016), 24 (101, 2014), 25 (66, 2016), 12 (60, 2015), 14 (38, 2014), 30 (23, 2013), 43 (4), 17 (2), 1 (1) | Marked `is_closed`, reason `store_closure`; sales stay 0 | Long runs look like refurbishments; none falls in the holdout period |
+| Zeros in some families of an open store | Not counted separately | Kept as real zero sales | Only a whole-store zero day signals a closure |
+| Leading zeros before each series' first sale | 466,956 original rows in 1,712 series | Dropped | The store or family did not exist yet; the dropped rows sum to 0, so the sales total is unchanged at 1,073,644,952.2 |
+| Series with no sale on any development date | 53 series (BOOKS 28, BABY CARE 12, LADIESWEAR 10, LAWN AND GARDEN 3); 89,252 rows | Removed from the panel; listed as `inactive` in data/processed/series_status.csv; forecast is a constant 0 | No history to model; none of them sells in the holdout either (the build stops if a dropped row carries sales) |
+| Series with no sale in the last 28 development days | 55 series (mostly SCHOOL AND OFFICE SUPPLIES, BOOKS, BABY CARE, LAWN AND GARDEN) | Kept, listed as `dormant` | The rule says drop only leading zeros; trailing zeros are real zeros |
+| Fractional sales | 456,984 development rows in 9 families (MEATS and POULTRY 99%, DELI and PRODUCE about 70%, down to GROCERY I at 16%) | Kept as float64 | These families are sold by weight |
+| Negative sales | 0 rows | None needed | Checked |
+| Largest values: GROCERY I after the earthquake (store 2: 124,717 on 2016-05-02; store 20, store 45) | 5 of the 10 largest values | Kept | Bulk buying of relief goods; covered by the earthquake flag |
+| Store 39 MEATS on 2016-10-07: 89,576 kg against 120 to 224 on the days around it, no promotion | 1 row | Kept unchanged, logged as a probable recording error | No ground truth to correct it; training on log1p limits its weight; lag features in Step 5 may need to account for it |
+| Store 24 PRODUCE jumps from about 5 kg a day to thousands on reopening (2014-07-24) | Level shift, not a single day | Kept | The new level persists, so it reflects stocking or recording, not an error |
+| Days over 50 times the series' local level (centred 31-day median of positive sales) | 40 development days | Kept | Mostly single-day bulk orders in small families (CELEBRATION, LIQUOR, HOME AND KITCHEN, SCHOOL AND OFFICE SUPPLIES) |
+| Transferred holidays | 12 rows | Row dropped; the matching `Transfer` row marks the observed day | The holiday was not celebrated on its original date |
+| Regional and local holidays | 24 regional and 152 local rows | Joined on `state` and `city` respectively | They apply only to stores in that location; every regional and local name matches at least one store |
+| Several holiday entries on one date | 31 dates | Collapsed to one row per date and store, one flag per kind | One calendar row per store-day |
+| Earthquake events "Terremoto Manabi" to "+30" | 2016-04-16 to 2016-05-16, 51,229 panel rows | `is_earthquake_period` for every store; excluded from `hol_event` | Treated as one event period, not noise |
+| Oil price gaps (weekends and 43 missing weekdays) | 529 of 1,704 days have no observed price | Forward-filled in data/processed/oil.parquet with an `oil_price_observed` flag; 2013-01-01 stays missing; not in the panel | Forward fill only looks backward; oil is unknown for future dates |
+| Transactions missing for store-days with sales | 118 store-days on 8 dates (53 stores on 2016-01-03, 39 on 2016-01-04, 17 on 2016-01-02, a few others) | Left missing in data/processed/transactions.parquet; not in the panel | Unknown for future dates; no transactions row exists on a store-day without sales |
+| Rules fitted on development dates versus all dates | Inactive series, first-sale dates, closures and top outliers identical; dormant list differs in 22 series; spike count 40 versus 35 | Development fit used | The dormant window ends on a different date; the 5 extra spikes are SCHOOL AND OFFICE SUPPLIES in stores 46 and 49 on the last 3 development days, an edge effect of the centred window |

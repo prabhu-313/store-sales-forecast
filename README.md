@@ -25,4 +25,11 @@ python -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
+With the Kaggle CSVs in data/raw/, build the cleaned panel in data/processed/:
+
+```powershell
+.venv\Scripts\python.exe -m nbconvert --to notebook --execute --inplace notebooks/01_data_and_exploration.ipynb
+.venv\Scripts\python.exe -m pytest -q
+```
+
 Full instructions, results and findings will follow as the project steps are completed.
