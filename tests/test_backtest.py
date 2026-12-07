@@ -46,3 +46,10 @@ def test_folds_file_is_write_once(folds, tmp_path):
     moved = backtest.define_folds([("2016-01-01", "calibration")] + backtest.WINDOW_STARTS[1:])
     with pytest.raises(ValueError, match="different folds"):
         backtest.save_folds(moved, path)
+
+
+def test_horizon_day_runs_from_1_to_16(folds):
+    fold = folds.iloc[0]
+    dates = pd.date_range(fold["window_start"], fold["window_end"])
+    table = pd.DataFrame({"fold": int(fold["fold"]), "date": dates})
+    assert backtest.horizon_day(table, folds).tolist() == list(range(1, data.HORIZON_DAYS + 1))

@@ -64,3 +64,17 @@ def test_score_by_fold_skips_zero_scale_series_in_mase():
     assert row["mase"] == pytest.approx(1.0 / 0.5)
     assert row["rows_scored"] == 3
     assert row["series_skipped_mase"] == 1
+
+
+def test_score_by_pools_each_group_and_skips_missing_actuals():
+    table = pd.DataFrame(
+        {
+            "family": ["A", "A", "B", "B"],
+            "actual": [10.0, np.nan, 4.0, 6.0],
+            "forecast": [12.0, 99.0, 4.0, 6.0],
+        }
+    )
+    out = metrics.score_by(table, ["family"]).set_index("family")
+    assert out.loc["A", "wape"] == pytest.approx(0.2)
+    assert out.loc["A", "bias"] == pytest.approx(0.2)
+    assert out.loc["B", "wape"] == 0.0

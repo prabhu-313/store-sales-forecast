@@ -96,3 +96,20 @@ def score_by_fold(table: pd.DataFrame, scales: pd.DataFrame) -> pd.DataFrame:
     out = totals.join(mase_summary).reset_index()
     out["rows_scored"] = out["rows_scored"].astype(int)
     return out[["fold", "model", "wape", "mase", "bias", "rows_scored", "series_scored", "series_skipped_mase"]]
+
+
+def score_by(table: pd.DataFrame, keys: list[str]) -> pd.DataFrame:
+    """Pooled WAPE and bias per group of keys (for breakdowns by family,
+    horizon day or store type), with the actual volume behind each value."""
+    scored = table[table["actual"].notna()]
+    out = scored.groupby(keys, observed=True).apply(
+        lambda g: pd.Series(
+            {
+                "wape": wape(g["actual"], g["forecast"]),
+                "bias": bias(g["actual"], g["forecast"]),
+                "actual_total": float(g["actual"].sum()),
+            }
+        ),
+        include_groups=False,
+    )
+    return out.reset_index()

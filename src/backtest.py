@@ -133,3 +133,9 @@ def window_actuals(panel: pd.DataFrame, fold: pd.Series) -> pd.DataFrame:
     assert not rows["is_unrecorded"].any(), "a fold window contains unrecorded rows"
     actual = model_history(panel.loc[in_window])
     return rows[["date", *SERIES_KEY]].assign(actual=actual.astype("float32"))
+
+
+def horizon_day(table: pd.DataFrame, folds: pd.DataFrame) -> pd.Series:
+    """Days from the fold cutoff to each row's date: 1 to HORIZON_DAYS."""
+    cutoff = table["fold"].map(folds.set_index("fold")["cutoff"])
+    return (table["date"] - cutoff).dt.days.astype("int8")

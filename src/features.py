@@ -150,11 +150,14 @@ def holiday_distances(holiday_calendar: pd.DataFrame) -> pd.DataFrame:
     for store, rows in holiday_calendar.groupby("store_nbr"):
         dates = rows["date"].to_numpy()
         day_off = dates[rows["is_holiday"].to_numpy()]
-        nxt = np.searchsorted(day_off, dates, side="left")
-        prev = np.searchsorted(day_off, dates, side="right") - 1
         cap = np.timedelta64(HOLIDAY_DISTANCE_CAP, "D")
-        to_next = np.where(nxt < len(day_off), day_off[np.minimum(nxt, len(day_off) - 1)] - dates, cap)
-        since = np.where(prev >= 0, dates - day_off[np.maximum(prev, 0)], cap)
+        if len(day_off) == 0:
+            to_next = since = np.full(len(dates), cap)
+        else:
+            nxt = np.searchsorted(day_off, dates, side="left")
+            prev = np.searchsorted(day_off, dates, side="right") - 1
+            to_next = np.where(nxt < len(day_off), day_off[np.minimum(nxt, len(day_off) - 1)] - dates, cap)
+            since = np.where(prev >= 0, dates - day_off[np.maximum(prev, 0)], cap)
         out.append(
             pd.DataFrame(
                 {
