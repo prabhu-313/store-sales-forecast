@@ -16,6 +16,7 @@ FOLDS_PATH = PROCESSED_DIR / "folds.json"
 FORECASTS_DIR = PROCESSED_DIR / "forecasts"
 FULLY_RECORDED_FROM = pd.Timestamp("2015-06-01")  # last recording gap ends 2015-05-31
 FORECAST_COLUMNS = ["date", "store_nbr", "family", "fold", "model", "forecast", "actual"]
+INTERVAL_COLUMNS = ["lower_80", "upper_80"]  # 80% prediction interval, when a model gives one
 SERIES_KEY = ["store_nbr", "family"]
 
 # First day of each forecast window, oldest first. The older half calibrates

@@ -24,6 +24,7 @@ REFERENCE_SALES_TOTAL = 1_073_644_952.2  # sum of train.csv sales, measured in S
 DORMANT_WINDOW_DAYS = 28  # no sale in this many final days marks a series as dormant
 DAY_OFF_TYPES = ("Holiday", "Transfer", "Bridge")
 EARTHQUAKE_PREFIX = "Terremoto Manabi"
+CARNIVAL_DESCRIPTION = "Carnaval"
 KEY = ["store_nbr", "family", "date"]
 HOLIDAY_FLAGS = [
     "hol_national",
@@ -396,6 +397,17 @@ def earthquake_window(holidays: pd.DataFrame) -> tuple[pd.Timestamp, pd.Timestam
     """First and last day of the earthquake events listed in the holiday file."""
     quake = holidays[holidays["description"].str.startswith(EARTHQUAKE_PREFIX)]
     return quake["date"].min(), quake["date"].max()
+
+
+def carnival_dates(holidays: pd.DataFrame) -> pd.DatetimeIndex:
+    """Celebrated Carnival days (a national holiday, two days a year).
+
+    Carnival moves with Easter, so it falls in a different week every year.
+    A flag of its own lets a model learn its effect apart from other
+    national holidays.
+    """
+    carnival = holidays[(holidays["description"] == CARNIVAL_DESCRIPTION) & ~holidays["transferred"]]
+    return pd.DatetimeIndex(sorted(carnival["date"].unique()))
 
 
 def add_earthquake_flag(df: pd.DataFrame, holidays: pd.DataFrame) -> pd.DataFrame:
