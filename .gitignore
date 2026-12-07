@@ -1,0 +1,12 @@
+# Data and model artifacts stay local
+data/
+models/
+*.zip
+
+# Environment and credentials
+.venv/
+kaggle.json
+
+# Python and notebook caches
+__pycache__/
+.ipynb_checkpoints/

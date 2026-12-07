@@ -1,0 +1,28 @@
+# Store Sales Demand Forecasting
+
+Work in progress.
+
+Forecast daily unit sales for every store and product family in the Corporacion Favorita
+"Store Sales - Time Series Forecasting" data (Ecuador), state how uncertain each forecast is
+with tested prediction intervals, and turn the forecast into a cost-based reorder recommendation.
+
+## Approach
+
+0. Project setup
+1. Load, clean, check
+2. Holdout and exploration
+3. Backtest design and baselines
+4. Statistical models (statsmodels)
+5. Global LightGBM model
+6. Metrics and prediction intervals
+7. Reorder decision, freeze and the single holdout run
+8. App, tests, README
+
+## Setup
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+Full instructions, results and findings will follow as the project steps are completed.
