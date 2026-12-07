@@ -25,7 +25,7 @@ python -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-With the Kaggle CSVs in data/raw/, build the cleaned panel in data/processed/, then the backtest folds and baseline forecasts (run the notebooks one at a time, in order):
+With the Kaggle CSVs in data/raw/, build the cleaned panel in data/processed/, then the backtest folds, baseline, statistical model and LightGBM forecasts (run the notebooks one at a time, in order). The first run of notebook 02 fits every model and takes about three hours (statistical models about 80 minutes, LightGBM about 1.5 hours); fitted models are cached in models/, so a rerun takes a few minutes:
 
 ```powershell
 .venv\Scripts\python.exe -m nbconvert --to notebook --execute --inplace notebooks/01_data_and_exploration.ipynb

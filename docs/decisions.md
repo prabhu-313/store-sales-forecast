@@ -107,7 +107,7 @@ Project steps:
   - WAPE weighs series by volume.
   - MASE divides each series' mean absolute error by its in-sample seasonal naive error (lag 7) on data up to the cutoff, then averages over series, so every series counts equally. At most one series per fold has a zero scale; it is skipped and counted.
   - Bias is total forecast minus total actual over total actual, so a positive value means over-forecasting.
-  - The MASE scales are saved per fold for later steps. RMSLE and the breakdowns are added in Step 6.
+  - The MASE scales are saved per fold for later steps. Breakdowns by family and horizon day were added in Step 5 (`metrics.score_by`); RMSLE and the remaining breakdowns are added in Step 6.
 - **The seasonal moving average is the baseline to beat.** Mean over the evaluation folds: WAPE 0.177, MASE 1.16, bias -0.06. The other baselines have a WAPE of 0.217 to 0.296. The seasonal naive collapses in fold 6, whose cutoff week holds the Carnival holidays. Every baseline under-forecasts the year-end folds (WAPE about 0.27 to 0.35, bias about -0.2). The per-fold results are in reports/backtest_comparison.csv, the first rows of the comparison table.
 
 ## Step 4: Statistical models (statsmodels)
@@ -165,3 +165,60 @@ Project steps:
   - SARIMAX has the lowest MASE in every fold and the lowest WAPE in six of eight. The inputs lower MASE against SARIMA in all eight folds, most in fold 7, which contains a moved national holiday and a month end.
   - The statistical models work well on regular series with a stable weekly cycle, at any volume. They fail on sparse series (HOME APPLIANCES in store 17, HARDWARE in store 35), where no statistical model beats the seasonal moving average because a Gaussian model with a continuous level cannot represent mostly zero sales with rare units.
   - The year-end folds remain the hardest for every model.
+
+## Step 5: Global LightGBM model
+
+- **One LightGBM regressor across all series, one model per fold.** Logic is in `src/features.py` (feature table) and `src/gbm.py` (folds, fitting, tuning), results in Part 3 of notebook 02. Every series that started by the cutoff is forecast for all 16 window days: 215,392 rows, the same series, days and actuals as the baselines on every fold (the notebook asserts this).
+- **Direct strategy with one model for all 16 horizon days.** Every input derived from sales is at least 16 days old, so a row dated up to 16 days after the cutoff reads sales only up to the cutoff, and one feature table serves every fold. Separate models per horizon day would cost 16 times as much, for inputs that are identical anyway.
+- **An automated availability test.** `tests/test_features.py` and `tests/test_gbm.py` change every sales value after a cutoff and check that no feature on a training or forecast row and no forecast changes. They also check that promotions after the last target date change nothing, and, as a control, that a promotion on a target date does reach that row.
+- **Features follow the Step 2 findings,** all listed in docs/feature_dictionary.md:
+  - sales lags 16, 17, 21, 28, 35 and 364;
+  - rolling mean, standard deviation, minimum, maximum and zero share over 7, 14 and 28 days ending 16 days back, and a 364-day mean as the series scale;
+  - calendar (with days 1 to 5 of the month and both paydays);
+  - location-aware holiday flags (Carnival on its own), days to and since the store's nearest day off, and the earthquake period;
+  - `onpromotion`, its 28-day mean and its relative level;
+  - six categories.
+  
+  Oil and transactions are not used.
+- **Closed and unrecorded days are missing, never zero,** as targets and inside every sales feature. Rolling windows skip them, and LightGBM handles the missing values natively, so nothing is imputed.
+- **Training rows start on 2014-05-01 and grow up to each cutoff.** Promotions are recorded only from April 2014 (zero everywhere before), so a May start keeps every training row's 28-day promotion window in the recorded period. Earlier sales still feed the lags. The protocol trains on everything up to the cutoff, so the window expands rather than rolls. Fold 1 has 0.77 million training rows and fold 8 1.72 million.
+- **Target log1p(sales_model), forecast expm1 of the prediction clipped at zero.**
+- **Early stopping on the 16 days up to the cutoff.** The model trains on the rows before that window and stops after 100 rounds without improvement (at most 3,000). The scored window is never used. There is no refit with the stopping window included: the forecast features already read sales up to the cutoff, so the refit would add only 16 of 580 to 1,170 training days, at twice the cost.
+- **Light tuning on the calibration folds only.** Three settings of tree size and leaf minimum were tried, each with learning rate 0.05, 80% feature and row sampling and L2 penalty 1. The results are in reports/lgbm_tuning.csv.
+
+  | Setting | Mean calibration WAPE | Mean best iteration |
+  |---|---|---|
+  | 63 leaves, min 100 rows | 0.1305 | 1,066 |
+  | 255 leaves, min 100 rows | 0.1339 | 443 |
+  | 255 leaves, min 300 rows | 0.1344 | 543 |
+
+  63 leaves was the best on all four calibration folds and was used for all eight folds. The evaluation folds played no part.
+- **Back-transform bias, decided by a rule fixed before the run.** As with the log1p statistical fits, expm1 of a log-scale prediction lies below the mean. The rule: if the pooled calibration bias is at least 2 points below zero, multiply each forecast by its family's ratio of actual to forecast sales on the fold's early-stopping window.
+  - The calibration bias was -0.002, so no correction is applied and `forecast` equals `forecast_median`. The ratios are kept in the table for audit.
+  - The evaluation folds came out at -0.053 (-0.04 to -0.07 per fold). That is reported as found, not corrected afterwards.
+- **Memory and run time.**
+  - The feature table is float32, 1.9 million rows x 49 features, 0.37 GB.
+  - During the notebook run the Python processes peaked at 2.4 GB, with at least 3.9 GB of the 16.7 GB left free.
+  - A fold takes 4 to 9 minutes to fit with 4 threads, and a full uncached run about 1.5 hours.
+  - Each fitted model is saved in models/lgbm/ under a hash of its settings and training data, and is reloaded on a rerun. A cached rerun of notebook 02 takes about 3.5 minutes.
+- **Results on the evaluation folds, every series started by the cutoff (1,696 to 1,729 per fold; mean WAPE, MASE, bias):**
+
+  | Model | WAPE | MASE | Bias |
+  |---|---|---|---|
+  | seasonal moving average (best baseline) | 0.177 | 1.16 | -0.06 |
+  | LightGBM | 0.135 | 0.93 | -0.05 |
+
+  - LightGBM has the lowest WAPE and MASE of all models in every fold. The WAPE gain over each fold's best baseline ranges from 2% (fold 3) to 39% (fold 1). The gain is uneven and the availability tests pass, so it is not read as leakage.
+  - It has a lower WAPE than the seasonal moving average in all 33 families.
+  - Its error stays between 0.12 and 0.17 WAPE across horizon days.
+  - Sparse families remain poor (WAPE 0.7 to 1.3) and are under-forecast.
+- **On the 24 statistical series (evaluation means):**
+
+  | Model | WAPE | MASE | Bias |
+  |---|---|---|---|
+  | SARIMAX | 0.137 | 0.90 | -0.05 |
+  | LightGBM | 0.125 | 0.82 | -0.03 |
+
+  LightGBM has the lower MASE on 17 of 24 series, including FROZEN FOODS in store 49 at the year end. SARIMAX stays better on several regular low-volume series and on the largest one (BEVERAGES in store 6). Results are in reports/lgbm_comparison.csv and reports/lgbm_stat_comparison.csv.
+- **Gain importance** (reports/lgbm_importance.csv and reports/figures/lgbm_importance.png) is dominated by the series level: the 364-day mean takes 78% of the gain, the 28-day mean 8% and family 7%. Calendar, holiday and promotion features each take under 1%.
+- **Known limit of the holiday distances.** The holiday calendar ends on 2017-08-31, so `days_to_holiday` for the last days before that date cannot see later holidays and takes the cap. The holiday file has no day off between 2017-09-01 and 2017-09-14, so the capped value is correct for every date up to the end of the holdout (2017-08-15, which looks 30 days ahead to 2017-09-14).
