@@ -33,6 +33,64 @@ def bias(actual, forecast) -> float:
     return float((forecast - actual).sum() / actual.sum())
 
 
+def rmsle(actual, forecast) -> float:
+    """Root mean squared error of log1p values (the Kaggle competition metric).
+
+    Forecasts must already be clipped at zero. Every row counts equally, so
+    small series weigh as much as large ones, and the error is relative.
+    """
+    actual, forecast = _scored(actual, forecast)
+    return float(np.sqrt(np.mean((np.log1p(forecast) - np.log1p(actual)) ** 2)))
+
+
+def pinball_loss(actual, quantile_forecast, q: float) -> float:
+    """Mean pinball (quantile) loss of a q quantile forecast.
+
+    Under-forecasts cost q per unit and over-forecasts 1 - q, so the loss is
+    lowest when a share q of the actuals falls below the forecast.
+    """
+    actual, quantile_forecast = _scored(actual, quantile_forecast)
+    error = actual - quantile_forecast
+    return float(np.mean(np.maximum(q * error, (q - 1) * error)))
+
+
+def coverage(actual, lower, upper) -> float:
+    """Share of actuals inside the closed interval [lower, upper].
+
+    Closed, so an actual of 0 with a lower bound of 0 counts as covered.
+    """
+    actual = np.asarray(actual, dtype="float64")
+    keep = ~np.isnan(actual)
+    lower = np.asarray(lower, dtype="float64")[keep]
+    upper = np.asarray(upper, dtype="float64")[keep]
+    actual = actual[keep]
+    return float(np.mean((actual >= lower) & (actual <= upper)))
+
+
+def interval_summary(actual, lower, upper, lower_q: float = 0.1, upper_q: float = 0.9) -> dict:
+    """Coverage, both miss shares, width and pinball loss of one interval.
+
+    Width and pinball loss are divided by the mean actual, so they read as a
+    share of sales and can be compared across groups of different size.
+    """
+    actual = np.asarray(actual, dtype="float64")
+    keep = ~np.isnan(actual)
+    a = actual[keep]
+    lo = np.asarray(lower, dtype="float64")[keep]
+    hi = np.asarray(upper, dtype="float64")[keep]
+    mean_actual = a.mean()
+    pinball = (pinball_loss(a, lo, lower_q) + pinball_loss(a, hi, upper_q)) / 2
+    return {
+        "coverage": float(np.mean((a >= lo) & (a <= hi))),
+        "below_lower": float(np.mean(a < lo)),
+        "above_upper": float(np.mean(a > hi)),
+        "relative_width": float((hi - lo).sum() / a.sum()),
+        "median_width": float(np.median(hi - lo)),
+        "scaled_pinball": float(pinball / mean_actual),
+        "rows": int(len(a)),
+    }
+
+
 def mase_scale(history: pd.DataFrame | pd.Series) -> pd.Series | float:
     """In-sample mean absolute error of the seasonal naive (same weekday last week).
 
@@ -88,6 +146,7 @@ def score_by_fold(table: pd.DataFrame, scales: pd.DataFrame) -> pd.DataFrame:
             {
                 "wape": wape(g["actual"], g["forecast"]),
                 "bias": bias(g["actual"], g["forecast"]),
+                "rmsle": rmsle(g["actual"], g["forecast"]),
                 "rows_scored": int(g["actual"].notna().sum()),
             }
         ),
@@ -95,18 +154,19 @@ def score_by_fold(table: pd.DataFrame, scales: pd.DataFrame) -> pd.DataFrame:
     )
     out = totals.join(mase_summary).reset_index()
     out["rows_scored"] = out["rows_scored"].astype(int)
-    return out[["fold", "model", "wape", "mase", "bias", "rows_scored", "series_scored", "series_skipped_mase"]]
+    return out[["fold", "model", "wape", "mase", "bias", "rmsle", "rows_scored", "series_scored", "series_skipped_mase"]]
 
 
 def score_by(table: pd.DataFrame, keys: list[str]) -> pd.DataFrame:
-    """Pooled WAPE and bias per group of keys (for breakdowns by family,
-    horizon day or store type), with the actual volume behind each value."""
+    """Pooled WAPE, bias and RMSLE per group of keys (for breakdowns by
+    family, horizon day or store type), with the actual volume behind each value."""
     scored = table[table["actual"].notna()]
     out = scored.groupby(keys, observed=True).apply(
         lambda g: pd.Series(
             {
                 "wape": wape(g["actual"], g["forecast"]),
                 "bias": bias(g["actual"], g["forecast"]),
+                "rmsle": rmsle(g["actual"], g["forecast"]),
                 "actual_total": float(g["actual"].sum()),
             }
         ),
