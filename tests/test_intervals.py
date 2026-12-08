@@ -94,3 +94,13 @@ def test_family_groups_follow_the_rule():
     groups = intervals.family_groups(panel, until)
     assert groups.loc["B", "family_group"] == "sparse"
     assert groups.loc["A", "family_group"] == "large"  # most of the sales
+
+
+def test_a_family_without_history_is_sparse():
+    panel = toy_panel()
+    until = panel["date"].min() + pd.Timedelta(days=300)
+    # Family B starts selling after the group window: no rows before then.
+    panel = panel[~((panel["family"] == "B") & (panel["date"] <= until))]
+    groups = intervals.family_groups(panel, until)
+    assert groups.loc["B", "family_group"] == "sparse"
+    assert np.isnan(groups.loc["B", "zero_share"])

@@ -102,7 +102,9 @@ def family_groups(panel: pd.DataFrame, until: pd.Timestamp, days: int = GROUP_DA
     `until`, and its group: sparse, large or regular.
 
     Only open, recorded days count, so closures and recording gaps do not
-    look like zero demand. No data after `until` is read.
+    look like zero demand. No data after `until` is read. A family with no
+    observed day in the window (it started selling later) is sparse: it is
+    new and small, and has no history to calibrate on.
     """
     rows = panel[panel["date"].between(until - pd.Timedelta(days=days - 1), until)]
     y = backtest.model_history(rows)
@@ -111,21 +113,21 @@ def family_groups(panel: pd.DataFrame, until: pd.Timestamp, days: int = GROUP_DA
         zero_share=lambda v: float((v == 0).mean()), sales="sum"
     )
     out["sales_share"] = out["sales"] / out["sales"].sum()
+    out = out.reindex(panel["family"].astype("category").cat.categories)  # families with no window rows too
     out["family_group"] = np.select(
-        [out["zero_share"] >= SPARSE_ZERO_SHARE, out["sales_share"] >= LARGE_SALES_SHARE],
+        [out["zero_share"].isna() | (out["zero_share"] >= SPARSE_ZERO_SHARE), out["sales_share"] >= LARGE_SALES_SHARE],
         ["sparse", "large"],
         default="regular",
     )
     out.index = out.index.astype(str)
-    return out.drop(columns="sales").sort_values("sales_share", ascending=False)
+    return out.drop(columns="sales").sort_values("sales_share", ascending=False, na_position="last")
 
 
 def add_cells(table: pd.DataFrame, folds: pd.DataFrame, groups: pd.DataFrame) -> pd.DataFrame:
     """Add the calibration cell of every row: horizon day and family group."""
-    return table.assign(
-        horizon_day=backtest.horizon_day(table, folds),
-        family_group=table["family"].astype(str).map(groups["family_group"]).astype(str),
-    )
+    group = table["family"].astype(str).map(groups["family_group"])
+    assert group.notna().all(), "a family has no group"
+    return table.assign(horizon_day=backtest.horizon_day(table, folds), family_group=group.astype(str))
 
 
 # ------------------------------------------- calibration on log1p scale
@@ -285,8 +287,7 @@ def plot_coverage_by_horizon(coverage: pd.DataFrame, methods: list[str], title: 
     from src.exploration import BASELINE, INK, SERIES_COLORS, _style
 
     fig, ax = plt.subplots(figsize=(8, 4.2))
-    ax.axhline(INTERVAL_LEVEL, color=BASELINE, linewidth=1.5, linestyle="--")
-    ax.annotate("target 80%", (1, INTERVAL_LEVEL), xytext=(0, 4), textcoords="offset points", fontsize=9, color=INK)
+    ax.axhline(INTERVAL_LEVEL, color=BASELINE, linewidth=1.5, linestyle="--")  # the 80% target, named in the subtitle
     for color, method in zip(SERIES_COLORS, methods):
         values = coverage[method]
         ax.plot(values.index, values.to_numpy(), color=color, linewidth=2, marker="o", markersize=4, label=method)
@@ -316,7 +317,8 @@ def plot_interval_example(history: pd.Series, window: pd.DataFrame, title: str, 
     ax.plot(window["date"], window["forecast"], color=SERIES_COLORS[0], linewidth=2, label="forecast")
     ax.plot(window["date"], window["actual"], color=SERIES_COLORS[1], linewidth=0, marker="o", markersize=5,
             label="actual sales")
-    ax.set_ylim(bottom=0)
+    top = max(history.max(), window["upper_80"].max(), window["actual"].max())
+    ax.set_ylim(0, top * 1.18)  # headroom so the legend never covers the data
     ax.set_ylabel("sales")
     ax.legend(frameon=False, fontsize=9, loc="upper left", ncols=4)
     _style(ax, title, subtitle)

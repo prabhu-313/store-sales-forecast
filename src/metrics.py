@@ -173,3 +173,28 @@ def score_by(table: pd.DataFrame, keys: list[str]) -> pd.DataFrame:
         include_groups=False,
     )
     return out.reset_index()
+
+
+def best_model_by(scores: pd.DataFrame, group: str, metric: str = "wape") -> pd.DataFrame:
+    """Per value of `group`: the model with the lowest metric, its value and
+    the runner-up's, from a table with one row per group and model."""
+    ranked = scores.sort_values([group, metric])
+    first = ranked.groupby(group, observed=True).nth(0).set_index(group)
+    second = ranked.groupby(group, observed=True).nth(1).set_index(group)
+    return pd.DataFrame({
+        "best_model": first["model"],
+        f"best_{metric}": first[metric],
+        "runner_up": second["model"],
+        f"runner_up_{metric}": second[metric],
+    })
+
+
+def series_wins(per_series: pd.DataFrame, metric: str = "mase") -> pd.Series:
+    """Share of series on which each model has the lowest mean metric.
+
+    per_series: one row per fold, model and series. Series with a missing
+    metric for any model (a zero MASE scale) are left out.
+    """
+    wide = per_series.pivot_table(index=SERIES_KEY, columns="model", values=metric, aggfunc="mean", observed=True)
+    wide = wide.dropna()
+    return wide.idxmin(axis=1).value_counts(normalize=True).reindex(wide.columns, fill_value=0.0).sort_values(ascending=False)

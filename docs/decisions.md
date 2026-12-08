@@ -107,7 +107,7 @@ Project steps:
   - WAPE weighs series by volume.
   - MASE divides each series' mean absolute error by its in-sample seasonal naive error (lag 7) on data up to the cutoff, then averages over series, so every series counts equally. At most one series per fold has a zero scale; it is skipped and counted.
   - Bias is total forecast minus total actual over total actual, so a positive value means over-forecasting.
-  - The MASE scales are saved per fold for later steps. Breakdowns by family and horizon day were added in Step 5 (`metrics.score_by`); RMSLE and the remaining breakdowns are added in Step 6.
+  - The MASE scales are saved per fold for later steps. Breakdowns by family and horizon day were added in Step 5 (`metrics.score_by`), and RMSLE and the breakdown by store type in Step 6.
 - **The seasonal moving average is the baseline to beat.** Mean over the evaluation folds: WAPE 0.177, MASE 1.16, bias -0.06. The other baselines have a WAPE of 0.217 to 0.296. The seasonal naive collapses in fold 6, whose cutoff week holds the Carnival holidays. Every baseline under-forecasts the year-end folds (WAPE about 0.27 to 0.35, bias about -0.2). The per-fold results are in reports/backtest_comparison.csv, the first rows of the comparison table.
 
 ## Step 4: Statistical models (statsmodels)
@@ -222,3 +222,65 @@ Project steps:
   LightGBM has the lower MASE on 17 of 24 series, including FROZEN FOODS in store 49 at the year end. SARIMAX stays better on several regular low-volume series and on the largest one (BEVERAGES in store 6). Results are in reports/lgbm_comparison.csv and reports/lgbm_stat_comparison.csv.
 - **Gain importance** (reports/lgbm_importance.csv and reports/figures/lgbm_importance.png) is dominated by the series level: the 364-day mean takes 78% of the gain, the 28-day mean 8% and family 7%. Calendar, holiday and promotion features each take under 1%.
 - **Known limit of the holiday distances.** The holiday calendar ends on 2017-08-31, so `days_to_holiday` for the last days before that date cannot see later holidays and takes the cap. The holiday file has no day off between 2017-09-01 and 2017-09-14, so the capped value is correct for every date up to the end of the holdout (2017-08-15, which looks 30 days ahead to 2017-09-14).
+
+## Step 6: Metrics and prediction intervals
+
+- **Family groups for interval calibration were fixed before any interval was computed.** They use the 365 days up to the end of the last calibration window (2016-09-16), so no evaluation data shapes them (`intervals.family_groups`):
+  - sparse: at least 10% zero days on open, recorded series-days, the Step 2 threshold for intermittent series;
+  - large: otherwise, at least 3% of sales;
+  - regular: the rest.
+
+  A 25% zero-share threshold was considered first. It would have made only five families sparse, with PET SUPPLIES (24%) just outside, so the existing 10% threshold was used. This was judged on the family zero-share and sales-share table only, before any interval existed.
+  - A family with no open, recorded day in the window counts as sparse: it is new and small, and has nothing to calibrate on. This applies to BOOKS, whose first sale is on 2016-10-08. The first notebook run stopped on an assertion because BOOKS had no group, which is how the case was found.
+  - The result is 6 large, 16 regular and 11 sparse families.
+- **The deployment rule was written before the evaluation coverage was computed.**
+  - Point model: the lowest mean evaluation WAPE and MASE among models that forecast every series.
+  - Interval method: among methods available for every series, those with pooled evaluation coverage within 5 points of 80% and every evaluation fold within 10 points; of these, the lowest scaled pinball loss. If none qualifies, the one closest to 80%.
+- **RMSLE is the competition metric.** The Kaggle API's competition listing gives "Root Mean Squared Logarithmic Error" as the `evaluation_metric` of `store-sales-time-series-forecasting` (queried with the project's Kaggle client, through a temporary certificate bundle because of the antivirus). `metrics.rmsle` scores every row with a known actual equally. It is reported next to WAPE, MASE and bias, not used for choices; LightGBM's squared error on log1p is its training form.
+- **Metrics on the evaluation folds** (mean, all series; logic in `src/metrics.py`, results in Part 1 of notebook 03 and reports/metrics_by_*.csv):
+
+  | Model | WAPE | MASE | Bias | RMSLE |
+  |---|---|---|---|---|
+  | seasonal moving average (best baseline) | 0.177 | 1.16 | -0.06 | 0.516 |
+  | LightGBM | 0.135 | 0.93 | -0.05 | 0.420 |
+
+  - LightGBM has the lowest RMSLE in every fold.
+  - LightGBM has the lowest WAPE in all five store types and on all 16 horizon days. It also wins 31 of 33 families; in BABY CARE and BOOKS, two tiny sparse families, the 7-day mean is slightly less bad.
+  - LightGBM has the lowest mean MASE on 74% of series.
+  - On the 24 statistical series LightGBM wins 15 and SARIMAX 6, mostly low-volume series. SARIMAX's mean RMSLE there is 0.415 against 0.405.
+- **Three 80% interval methods** (`src/intervals.py`), all handled on the log1p scale, so bounds are never negative and widths scale with the level:
+  - the statistical models' own intervals (24 series);
+  - LightGBM quantile models at 0.1 and 0.9, with the Step 5 setting, features, training rows and early-stopping window, the quantile objective and the log1p target. A quantile survives the increasing back-transform. 60 of 215,392 rows crossed and were sorted.
+  - residual-based intervals: the LightGBM forecast moved by the 10% and 90% conformal quantiles of the calibration-fold log residuals, per horizon day and family group. The smallest cell has 942 rows, so no cell fell back to its pooled group.
+- **Miscoverage is fixed on the calibration folds only** (`intervals.calibrated_interval`). Each bound is moved by the log-scale shift that puts 10% (lower) or 90% (upper) of calibration actuals below it. This is conformalized quantile regression one tail at a time, and the residual method is the same operation applied to the point forecast. The shifts are per horizon day and family group for LightGBM and per model for the statistical models, which have only 1,536 calibration rows each. A test changes the evaluation actuals and checks that the shifts do not move.
+- **Coverage on the evaluation folds:**
+
+  | Method | Series | Coverage | Below / above | Width (share of sales) | Scaled pinball |
+  |---|---|---|---|---|---|
+  | LightGBM quantile, raw | all | 0.747 | 0.105 / 0.149 | 0.32 | 0.036 |
+  | LightGBM quantile, calibrated | all | 0.785 | 0.083 / 0.132 | 0.37 | 0.036 |
+  | LightGBM residual | all | 0.802 | 0.076 / 0.122 | 0.45 | 0.039 |
+  | SARIMAX built-in, raw | 24 | 0.812 | 0.051 / 0.137 | 0.43 | 0.041 |
+
+  - The built-in statistical intervals are too narrow at the year end (70 to 74% in fold 5) and too wide otherwise (83 to 88%).
+  - Calibration hardly moved the statistical intervals. About 10% of their calibration rows have both the actual and the lower bound at zero, so the lower-tail shift is exactly zero.
+  - The residual intervals fit each family group on average but are uneven within it: family coverage runs from 55% (GROCERY II) to 98% (DELI). The calibrated quantiles run from 65% to 88%.
+  - On sparse families 34% of actuals are zero and about 40% of lower bounds are zero, so lower-tail coverage comes for free there.
+- **Diagnostic of LightGBM's evaluation bias** (-5.3% against -0.2% on the calibration folds), with no change to any model:
+  - Sales grew faster in the evaluation windows: 3% to 14% year on year, against -3% to 7%.
+  - 29% of evaluation sales come from series in the top three growth deciles (17% in calibration), and those series are under-forecast in both fold groups.
+  - Series without growth are under-forecast by 3 to 5% too, while the seasonal moving average, which reads only the last four weeks, is unbiased in folds 7 and 8. A model whose main input is the 364-day mean adapts slowly to a rising level.
+  - The residual intervals absorb this only in part: 80% coverage, but 12.0% of misses above the upper bound and 7.5% below the lower one.
+- **Choice, by the rule written above:**
+  - **Point model: LightGBM.**
+  - **Interval method: the LightGBM quantile models calibrated on folds 1 to 4.** The raw quantiles fail the rule (fold 5 more than 10 points short). The calibrated quantiles and the residual intervals both pass; the calibrated quantiles have the lower pinball loss (0.036 against 0.039), intervals about a fifth narrower and more even coverage across families.
+  - Their pooled coverage is 78.5%, 1.5 points short, because of the under-forecast rather than the width.
+- **Run time and memory.**
+  - The 16 quantile models were fitted one at a time with `python -m src.intervals --fold N --alpha Q`, 1 to 36 minutes each, with at least 4.4 GB free before each fit. They are cached in models/lgbm.
+  - A first attempt that ran folds 2 to 8 in one unattended background job was stopped by the environment's low-memory check, after folds 1 and 2 were saved. The fits were then run one model per call.
+  - With the models cached, notebook 03 runs in about 6 minutes.
+- **Saved outputs:**
+  - data/processed/forecasts/lgbm_quantiles.parquet;
+  - data/processed/forecasts/intervals.parquet: every method before and after calibration;
+  - reports/interval_coverage.csv and reports/metrics_by_{fold,family,store_type,horizon}.csv;
+  - reports/figures/interval_coverage.png and interval_example.png.
