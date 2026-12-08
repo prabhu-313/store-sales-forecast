@@ -12,7 +12,7 @@ files are:
 - history.parquet: model history (closed days blank) for the 60 days before
   the holdout through the last training date.
 - holdout.parquet: the sealed holdout forecasts, copied row for row, with
-  the actuals from the saved holdout run. Nothing is recomputed.
+  the holdout actuals for display. Nothing is recomputed or scored.
 - future.parquet: an illustrative forecast for the test.csv dates
   (2017-08-16 to 2017-08-31) from the frozen models, with sales up to
   2017-08-15, its 80% interval and the three policies' orders.
@@ -33,7 +33,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from src import app_view, backtest, data, decision, features, forecast, intervals, metrics
+from src import app_view, backtest, data, decision, features, forecast, holdout_guard, intervals, metrics
 
 # File names, folder and grid helpers are shared with the app (src/app_view.py).
 APP_DIR, FILES, APP_MANIFEST, HISTORY_DAYS = app_view.APP_DIR, app_view.FILES, app_view.APP_MANIFEST, app_view.HISTORY_DAYS
@@ -195,11 +195,16 @@ def history_table(holdout_start: pd.Timestamp, last_date: pd.Timestamp) -> pd.Da
     return out.astype({"family": str, "store_nbr": "int16"}).sort_values(KEYS).reset_index(drop=True)
 
 
-def holdout_table() -> pd.DataFrame:
-    """The sealed holdout forecasts with the actuals of the saved run, both read only."""
+def holdout_table(fold: pd.Series) -> pd.DataFrame:
+    """The sealed holdout forecasts with the holdout actuals, for display only.
+
+    The actuals are read with the same loader the holdout run used, so they
+    equal the scored file's; reading them here scores nothing. This keeps
+    the app buildable on a clone, where only the sealed forecasts are restored.
+    """
     sealed = pd.read_parquet(forecast.RUN_DIR / forecast.FORECASTS_NAME)
-    scored = pd.read_parquet(forecast.RUN_DIR / forecast.RESULT_FILES["scored"], columns=[*KEYS, "actual"])
-    out = sealed.merge(scored, on=KEYS, how="left", validate="one_to_one")
+    actuals = forecast.load_actuals(fold)
+    out = sealed.merge(actuals, on=KEYS, how="left", validate="one_to_one")
     assert len(out) == len(sealed)
     return out[[*KEYS, "horizon_day", "forecast", "lower_80", "upper_80", "actual", "last_week", "order_quantile"]]
 
@@ -253,14 +258,18 @@ def backtest_scores() -> pd.DataFrame:
 
 def build(app_dir: Path = APP_DIR) -> dict:
     """Write every app file and the app manifest. Returns the manifest."""
+    if not (forecast.FROZEN_DIR / forecast.MANIFEST_NAME).exists():
+        raise forecast.FrozenArtifactError(
+            "the app needs the original frozen artifacts: run notebook 03, which restores them only "
+            "if the rebuild is identical to the frozen ones")
     frozen = forecast.load_frozen()  # verifies every frozen hash first
     sealed_path = forecast.RUN_DIR / forecast.FORECASTS_NAME
-    record = json.loads((forecast.RUN_DIR / forecast.RUN_RECORD_NAME).read_text(encoding="utf-8"))
-    if forecast._mismatches(record["forecasts"]) or forecast._mismatches(record["results"]):
-        raise forecast.FrozenArtifactError("the sealed holdout files changed")
+    record, _ = holdout_guard.tracked_results()  # the committed record and result copies, checked
+    if forecast._mismatches(record["forecasts"]):
+        raise forecast.FrozenArtifactError("the sealed holdout forecasts are missing or changed")
 
     fold = future_fold()
-    holdout = holdout_table()
+    holdout = holdout_table(frozen["fold"])
     rows = window_forecast(future_panel(fold), fold, frozen)
     all_series = series_table(frozen, holdout)
     future = future_table(rows, all_series, fold)

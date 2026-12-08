@@ -87,7 +87,7 @@ def test_frozen_artifacts_reproduce_the_sealed_holdout_forecasts(monkeypatch):
     monkeypatch.setattr(backtest, "window_actuals", refuse)
     sealed_path = forecast.RUN_DIR / forecast.FORECASTS_NAME
     record_path = forecast.RUN_DIR / forecast.RUN_RECORD_NAME
-    before = {path: forecast.sha256_file(path) for path in [sealed_path, record_path]}
+    before = {path: forecast.sha256_file(path) for path in [sealed_path, record_path] if path.exists()}
 
     frozen = forecast.load_frozen()
     fold = frozen["fold"]

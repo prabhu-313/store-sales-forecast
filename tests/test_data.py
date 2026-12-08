@@ -194,3 +194,44 @@ def test_payday_flags():
     df = pd.DataFrame({"date": pd.to_datetime(["2016-02-15", "2016-02-28", "2016-02-29"])})
     df = data.add_payday_flags(df)
     assert df["is_payday"].tolist() == [True, False, True]
+
+
+# ------------------------------------------------ frozen file protection
+
+
+def _manifest_for(path, tmp_path):
+    import hashlib
+    import json
+
+    manifest = tmp_path / "manifest.json"
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    manifest.write_text(json.dumps({"sha256": {path.resolve().as_posix(): digest}}), encoding="utf-8")
+    return manifest
+
+
+def test_identical_rewrite_of_a_frozen_file_is_allowed(tmp_path):
+    frame = pd.DataFrame({"a": [1, 2]})
+    path = tmp_path / "panel.parquet"
+    frame.to_parquet(path, index=False)
+    manifest = _manifest_for(path, tmp_path)
+    data.write_parquet_guarded(frame, path, manifest)
+    assert pd.read_parquet(path).equals(frame)
+
+
+def test_changed_rewrite_of_a_frozen_file_is_refused(tmp_path):
+    frame = pd.DataFrame({"a": [1, 2]})
+    path = tmp_path / "panel.parquet"
+    frame.to_parquet(path, index=False)
+    before = path.read_bytes()
+    manifest = _manifest_for(path, tmp_path)
+    with pytest.raises(RuntimeError):
+        data.write_parquet_guarded(pd.DataFrame({"a": [1, 3]}), path, manifest)
+    assert path.read_bytes() == before
+    assert not (tmp_path / "panel.parquet.tmp").exists()
+
+
+def test_missing_frozen_file_is_written(tmp_path):
+    path = tmp_path / "panel.parquet"
+    frame = pd.DataFrame({"a": [1]})
+    data.write_parquet_guarded(frame, path, tmp_path / "no_manifest.json")
+    assert pd.read_parquet(path).equals(frame)

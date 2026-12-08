@@ -6,6 +6,7 @@ dates only, then applied mechanically to every row. That keeps the final
 holdout from shaping the cleaning.
 """
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -18,6 +19,9 @@ RAW_DIR = PROJECT_ROOT / "data" / "raw"
 PROCESSED_DIR = PROJECT_ROOT / "data" / "processed"
 PANEL_PATH = PROCESSED_DIR / "panel.parquet"
 HOLDOUT_PATH = PROCESSED_DIR / "holdout.json"
+# Tracked copy of the Step 7 frozen manifest: lists the processed files the
+# frozen forecast hashed, which a rebuild must never silently replace.
+FROZEN_MANIFEST_PATH = PROJECT_ROOT / "reports" / "frozen_manifest.json"
 
 HORIZON_DAYS = 16  # forecast horizon, and the length of the final holdout
 REFERENCE_SALES_TOTAL = 1_073_644_952.2  # sum of train.csv sales, measured in Step 0
@@ -777,6 +781,38 @@ def check_panel(panel: pd.DataFrame, report: dict) -> None:
     assert not calendar.duplicated(["date", "store_nbr"]).any(), "duplicate holiday calendar rows"
 
 
+def _frozen_hash(path: Path, manifest_path: Path) -> str | None:
+    """Hash the frozen manifest records for this file, if any."""
+    if not manifest_path.exists():
+        return None
+    hashes = json.loads(manifest_path.read_text(encoding="utf-8"))["sha256"]
+    try:
+        name = path.resolve().relative_to(PROJECT_ROOT).as_posix()
+    except ValueError:
+        name = path.resolve().as_posix()
+    return hashes.get(name)
+
+
+def write_parquet_guarded(frame: pd.DataFrame, path: Path, manifest_path: Path = FROZEN_MANIFEST_PATH) -> None:
+    """Write a parquet file, refusing to replace a frozen file with different bytes.
+
+    The panel and holiday calendar are hashed in the frozen manifest. A rerun
+    that rebuilds them byte for byte is harmless; one that would change them
+    must stop, because the frozen forecast was made from the saved version.
+    A missing file (a fresh clone) is simply written.
+    """
+    temp = path.with_name(path.name + ".tmp")
+    frame.to_parquet(temp, index=False)
+    expected = _frozen_hash(path, manifest_path)
+    if path.exists() and expected is not None:
+        digest = hashlib.sha256(temp.read_bytes()).hexdigest()
+        if digest != expected:
+            temp.unlink()
+            raise RuntimeError(f"{path.name} would change a file hashed in the frozen manifest; "
+                               "the saved file was kept")
+    temp.replace(path)
+
+
 def save_processed(panel: pd.DataFrame, report: dict) -> dict[str, Path]:
     """Write the panel and its side tables to data/processed/."""
     PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
@@ -787,8 +823,8 @@ def save_processed(panel: pd.DataFrame, report: dict) -> dict[str, Path]:
         "oil": PROCESSED_DIR / "oil.parquet",
         "transactions": PROCESSED_DIR / "transactions.parquet",
     }
-    panel.to_parquet(paths["panel"], index=False)
-    report["holiday_calendar"].to_parquet(paths["holiday_calendar"], index=False)
+    write_parquet_guarded(panel, paths["panel"])
+    write_parquet_guarded(report["holiday_calendar"], paths["holiday_calendar"])
     report["series_status"].to_csv(paths["series_status"], index=False, date_format="%Y-%m-%d")
     prepare_oil(load_oil()).to_parquet(paths["oil"], index=False)
     load_transactions().to_parquet(paths["transactions"], index=False)

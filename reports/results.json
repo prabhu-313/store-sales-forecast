@@ -1,0 +1,920 @@
+{
+  "holdout": {
+    "start": "2017-07-31",
+    "end": "2017-08-15",
+    "scored_on": "2026-12-08",
+    "rows": 27664,
+    "series": 1729,
+    "models": {
+      "lightgbm": {
+        "wape": 0.1268320836465267,
+        "mase": 0.9221484840420088,
+        "bias": 0.004292486919216915,
+        "rmsle": 0.4131439812653097
+      },
+      "seasonal_ma": {
+        "wape": 0.1759894218891224,
+        "mase": 1.0874122884281587,
+        "bias": 0.006335153952345829,
+        "rmsle": 0.5392678007987427
+      }
+    },
+    "bootstrap": {
+      "wape_lightgbm": {
+        "value": 0.12683208368382673,
+        "lower_95": 0.11933800507866361,
+        "upper_95": 0.13448835966113126
+      },
+      "wape_seasonal_ma": {
+        "value": 0.1759894217830353,
+        "lower_95": 0.16657173521826427,
+        "upper_95": 0.1857257111579791
+      },
+      "bias_lightgbm": {
+        "value": 0.004292487108504915,
+        "lower_95": -0.00780752731390423,
+        "upper_95": 0.016181398268794646
+      },
+      "bias_seasonal_ma": {
+        "value": 0.006335153929868358,
+        "lower_95": -0.0063468229135992165,
+        "upper_95": 0.01923729325229772
+      },
+      "mase_lightgbm": {
+        "value": 0.9221484837034958,
+        "lower_95": 0.8245384182278482,
+        "upper_95": 1.034716227795544
+      },
+      "mase_seasonal_ma": {
+        "value": 1.087412288325573,
+        "lower_95": 0.9829999859574471,
+        "upper_95": 1.2056127114058544
+      },
+      "interval_coverage": {
+        "value": 0.8276460381723539,
+        "lower_95": 0.821279460670908,
+        "upper_95": 0.8336122758820127
+      },
+      "wape_gap_lightgbm_minus_seasonal_ma": {
+        "value": -0.04915733809920858,
+        "lower_95": -0.05426275119611701,
+        "upper_95": -0.044060633628352976
+      },
+      "cost_per_sales_A": {
+        "value": 0.05524379395673287,
+        "lower_95": 0.052123951353182235,
+        "upper_95": 0.05869500146858143
+      },
+      "cost_per_sales_B": {
+        "value": 0.038701914707911594,
+        "lower_95": 0.03570177454179608,
+        "upper_95": 0.041982949366976045
+      },
+      "cost_per_sales_C": {
+        "value": 0.03490491923123748,
+        "lower_95": 0.032422524489655234,
+        "upper_95": 0.037461430375276626
+      },
+      "cost_per_sales_gap_C_minus_B": {
+        "value": -0.0037969954766741143,
+        "lower_95": -0.0049660019757973555,
+        "upper_95": -0.0026519036362346263
+      }
+    },
+    "interval": {
+      "coverage": 0.8276460381723539,
+      "below_lower": 0.08570705610179294,
+      "above_upper": 0.0866469057258531,
+      "relative_width": 0.3768677417418939
+    },
+    "interval_by_group": {
+      "large": 0.800733024691358,
+      "regular": 0.8255931712962963,
+      "sparse": 0.8470425138632163
+    },
+    "quantile_share_below": {
+      "fresh": 0.40766460905349794,
+      "packaged": 0.7601273148148148,
+      "slow": 0.5016954377311961
+    },
+    "quantile_share_at_or_below": {
+      "fresh": 0.40766460905349794,
+      "packaged": 0.7601273148148148,
+      "slow": 0.5440043156596794
+    },
+    "policies": {
+      "total": {
+        "A": {
+          "cost_per_sales": 0.05524379401592363,
+          "fill_rate": 0.8987239745900126,
+          "waste_rate": 0.1049444931617666
+        },
+        "B": {
+          "cost_per_sales": 0.038701914749378605,
+          "fill_rate": 0.9387302016363451,
+          "waste_rate": 0.06528206288189178
+        },
+        "C": {
+          "cost_per_sales": 0.03490491926863622,
+          "fill_rate": 0.9445873820543315,
+          "waste_rate": 0.09036508567414543
+        }
+      },
+      "fresh": {
+        "A": {
+          "cost_per_sales": 0.06934942529323322,
+          "fill_rate": 0.9238317827461267,
+          "waste_rate": 0.0655484999604099
+        },
+        "B": {
+          "cost_per_sales": 0.05716912740414481,
+          "fill_rate": 0.9644369746172337,
+          "waste_rate": 0.06908541777725556
+        },
+        "C": {
+          "cost_per_sales": 0.04780668231141239,
+          "fill_rate": 0.9342563586935295,
+          "waste_rate": 0.03695342990973648
+        }
+      },
+      "packaged": {
+        "A": {
+          "cost_per_sales": 0.04448809940795552,
+          "fill_rate": 0.8930269061317792,
+          "waste_rate": 0.12189095355337086
+        },
+        "B": {
+          "cost_per_sales": 0.026274033411654865,
+          "fill_rate": 0.9330545902615509,
+          "waste_rate": 0.062217763613870665
+        },
+        "C": {
+          "cost_per_sales": 0.025131561828440216,
+          "fill_rate": 0.9570862013436222,
+          "waste_rate": 0.11353034679170121
+        }
+      },
+      "slow": {
+        "A": {
+          "cost_per_sales": 0.23915977840309532,
+          "fill_rate": 0.5757122757650369,
+          "waste_rate": 0.23169112739381403
+        },
+        "B": {
+          "cost_per_sales": 0.19951509061179598,
+          "fill_rate": 0.6004022139616477,
+          "waste_rate": 0.14178252265953886
+        },
+        "C": {
+          "cost_per_sales": 0.20001094300161426,
+          "fill_rate": 0.5863869987023738,
+          "waste_rate": 0.12843962868969733
+        }
+      }
+    }
+  },
+  "backtest": {
+    "all": {
+      "lightgbm": {
+        "wape_mean": 0.13525,
+        "wape_min": 0.1121,
+        "wape_max": 0.1791,
+        "mase_mean": 0.9345,
+        "mase_min": 0.7658,
+        "mase_max": 1.4113,
+        "bias_mean": -0.0532,
+        "bias_min": -0.0668,
+        "bias_max": -0.0413,
+        "rmsle_mean": 0.42,
+        "rmsle_min": 0.3979,
+        "rmsle_max": 0.4656
+      },
+      "ma28": {
+        "wape_mean": 0.237075,
+        "wape_min": 0.2226,
+        "wape_max": 0.2696,
+        "mase_mean": 1.29295,
+        "mase_min": 1.0544,
+        "mase_max": 1.8719,
+        "bias_mean": -0.05785,
+        "bias_min": -0.2029,
+        "bias_max": 0.0265,
+        "rmsle_mean": 0.5267000000000001,
+        "rmsle_min": 0.4688,
+        "rmsle_max": 0.6046
+      },
+      "ma7": {
+        "wape_mean": 0.24075,
+        "wape_min": 0.2219,
+        "wape_max": 0.2702,
+        "mase_mean": 1.328925,
+        "mase_min": 1.0663,
+        "mase_max": 1.8259,
+        "bias_mean": -0.08495,
+        "bias_min": -0.2085,
+        "bias_max": -0.0326,
+        "rmsle_mean": 0.5323,
+        "rmsle_min": 0.4822,
+        "rmsle_max": 0.5729
+      },
+      "naive": {
+        "wape_mean": 0.29635,
+        "wape_min": 0.2422,
+        "wape_max": 0.3543,
+        "mase_mean": 1.56995,
+        "mase_min": 1.2822,
+        "mase_max": 2.2048,
+        "bias_mean": -0.087725,
+        "bias_min": -0.3077,
+        "bias_max": 0.0906,
+        "rmsle_mean": 0.63875,
+        "rmsle_min": 0.597,
+        "rmsle_max": 0.7217
+      },
+      "seasonal_ma": {
+        "wape_mean": 0.1768,
+        "wape_min": 0.1352,
+        "wape_max": 0.2762,
+        "mase_mean": 1.1633,
+        "mase_min": 0.865,
+        "mase_max": 1.8854,
+        "bias_mean": -0.059325,
+        "bias_min": -0.2189,
+        "bias_max": 0.026,
+        "rmsle_mean": 0.51595,
+        "rmsle_min": 0.4497,
+        "rmsle_max": 0.6332
+      },
+      "seasonal_naive": {
+        "wape_mean": 0.217425,
+        "wape_min": 0.1397,
+        "wape_max": 0.2882,
+        "mase_mean": 1.367375,
+        "mase_min": 0.9705,
+        "mase_max": 1.9551,
+        "bias_mean": -0.087875,
+        "bias_min": -0.2258,
+        "bias_max": -0.0059,
+        "rmsle_mean": 0.601925,
+        "rmsle_min": 0.5291,
+        "rmsle_max": 0.6833
+      }
+    },
+    "stat_24": {
+      "ets": {
+        "wape_mean": 0.15605,
+        "wape_min": 0.0905,
+        "wape_max": 0.2627,
+        "mase_mean": 0.9968,
+        "mase_min": 0.7172,
+        "mase_max": 1.495,
+        "bias_mean": -0.07755,
+        "bias_min": -0.207,
+        "bias_max": 0.013,
+        "rmsle_mean": 0.5033000000000001,
+        "rmsle_min": 0.4326,
+        "rmsle_max": 0.6741
+      },
+      "lightgbm": {
+        "wape_mean": 0.124525,
+        "wape_min": 0.0897,
+        "wape_max": 0.1808,
+        "mase_mean": 0.8160499999999999,
+        "mase_min": 0.6714,
+        "mase_max": 1.1127,
+        "bias_mean": -0.028275,
+        "bias_min": -0.0615,
+        "bias_max": 0.0157,
+        "rmsle_mean": 0.405375,
+        "rmsle_min": 0.3502,
+        "rmsle_max": 0.477
+      },
+      "ma28": {
+        "wape_mean": 0.240875,
+        "wape_min": 0.1871,
+        "wape_max": 0.3182,
+        "mase_mean": 1.310825,
+        "mase_min": 1.0102,
+        "mase_max": 1.6551,
+        "bias_mean": -0.061399999999999996,
+        "bias_min": -0.2292,
+        "bias_max": 0.0307,
+        "rmsle_mean": 0.570075,
+        "rmsle_min": 0.4086,
+        "rmsle_max": 0.8562
+      },
+      "ma7": {
+        "wape_mean": 0.2301,
+        "wape_min": 0.2018,
+        "wape_max": 0.2905,
+        "mase_mean": 1.2489,
+        "mase_min": 1.0825,
+        "mase_max": 1.6124,
+        "bias_mean": -0.112075,
+        "bias_min": -0.2344,
+        "bias_max": -0.0593,
+        "rmsle_mean": 0.5422,
+        "rmsle_min": 0.4425,
+        "rmsle_max": 0.7205
+      },
+      "naive": {
+        "wape_mean": 0.296325,
+        "wape_min": 0.2253,
+        "wape_max": 0.4191,
+        "mase_mean": 1.5114999999999998,
+        "mase_min": 1.3149,
+        "mase_max": 2.0096,
+        "bias_mean": -0.093275,
+        "bias_min": -0.3836,
+        "bias_max": 0.1507,
+        "rmsle_mean": 0.65585,
+        "rmsle_min": 0.5208,
+        "rmsle_max": 0.7662
+      },
+      "sarima": {
+        "wape_mean": 0.14582499999999998,
+        "wape_min": 0.0929,
+        "wape_max": 0.2563,
+        "mase_mean": 0.980675,
+        "mase_min": 0.7216,
+        "mase_max": 1.5022,
+        "bias_mean": -0.040400000000000005,
+        "bias_min": -0.1894,
+        "bias_max": 0.0289,
+        "rmsle_mean": 0.4935,
+        "rmsle_min": 0.397,
+        "rmsle_max": 0.6733
+      },
+      "sarimax": {
+        "wape_mean": 0.137325,
+        "wape_min": 0.0899,
+        "wape_max": 0.2398,
+        "mase_mean": 0.901525,
+        "mase_min": 0.7165,
+        "mase_max": 1.4113,
+        "bias_mean": -0.04675,
+        "bias_min": -0.1469,
+        "bias_max": 0.0158,
+        "rmsle_mean": 0.4153,
+        "rmsle_min": 0.3719,
+        "rmsle_max": 0.4356
+      },
+      "seasonal_ma": {
+        "wape_mean": 0.16517500000000002,
+        "wape_min": 0.107,
+        "wape_max": 0.2912,
+        "mase_mean": 1.121275,
+        "mase_min": 0.7723,
+        "mase_max": 1.5984,
+        "bias_mean": -0.062775,
+        "bias_min": -0.2499,
+        "bias_max": 0.0514,
+        "rmsle_mean": 0.5606,
+        "rmsle_min": 0.4199,
+        "rmsle_max": 0.8297
+      },
+      "seasonal_naive": {
+        "wape_mean": 0.196325,
+        "wape_min": 0.0916,
+        "wape_max": 0.2868,
+        "mase_mean": 1.203475,
+        "mase_min": 0.8453,
+        "mase_max": 1.6249,
+        "bias_mean": -0.116175,
+        "bias_min": -0.255,
+        "bias_max": -0.0298,
+        "rmsle_mean": 0.609225,
+        "rmsle_min": 0.5507,
+        "rmsle_max": 0.7224
+      }
+    },
+    "lightgbm_family_wape": {
+      "BOOKS": 0.9669,
+      "BABY CARE": 1.2784,
+      "GROCERY I": 0.1254
+    }
+  },
+  "intervals": {
+    "lgbm_quantile": {
+      "coverage": 0.7466,
+      "below_lower": 0.1048,
+      "above_upper": 0.1486,
+      "relative_width": 0.3164,
+      "scaled_pinball": 0.0365
+    },
+    "lgbm_quantile_calibrated": {
+      "coverage": 0.7853,
+      "below_lower": 0.0825,
+      "above_upper": 0.1321,
+      "relative_width": 0.365,
+      "scaled_pinball": 0.0358
+    },
+    "lgbm_residual": {
+      "coverage": 0.8017,
+      "below_lower": 0.076,
+      "above_upper": 0.1223,
+      "relative_width": 0.4511,
+      "scaled_pinball": 0.0386
+    },
+    "sarimax_builtin": {
+      "coverage": 0.8122,
+      "below_lower": 0.0509,
+      "above_upper": 0.1369,
+      "relative_width": 0.4336,
+      "scaled_pinball": 0.0406
+    },
+    "deployed_fold_min": 0.7326,
+    "deployed_fold_max": 0.8233
+  },
+  "policies": {
+    "evaluation": {
+      "total": {
+        "A": {
+          "cost_per_sales": 0.0679,
+          "fill_rate": 0.8427,
+          "waste_rate": 0.07
+        },
+        "B": {
+          "cost_per_sales": 0.0433,
+          "fill_rate": 0.9048,
+          "waste_rate": 0.0442
+        },
+        "C": {
+          "cost_per_sales": 0.0387,
+          "fill_rate": 0.9181,
+          "waste_rate": 0.0639
+        }
+      },
+      "fresh": {
+        "A": {
+          "cost_per_sales": 0.085,
+          "fill_rate": 0.8725,
+          "waste_rate": 0.061
+        },
+        "B": {
+          "cost_per_sales": 0.0562,
+          "fill_rate": 0.9299,
+          "waste_rate": 0.0481
+        },
+        "C": {
+          "cost_per_sales": 0.0573,
+          "fill_rate": 0.8916,
+          "waste_rate": 0.0254
+        }
+      },
+      "packaged": {
+        "A": {
+          "cost_per_sales": 0.0572,
+          "fill_rate": 0.8305,
+          "waste_rate": 0.0712
+        },
+        "B": {
+          "cost_per_sales": 0.0353,
+          "fill_rate": 0.895,
+          "waste_rate": 0.0406
+        },
+        "C": {
+          "cost_per_sales": 0.0279,
+          "fill_rate": 0.9338,
+          "waste_rate": 0.0797
+        }
+      },
+      "slow": {
+        "A": {
+          "cost_per_sales": 0.2295,
+          "fill_rate": 0.6909,
+          "waste_rate": 0.2769
+        },
+        "B": {
+          "cost_per_sales": 0.157,
+          "fill_rate": 0.7466,
+          "waste_rate": 0.157
+        },
+        "C": {
+          "cost_per_sales": 0.1575,
+          "fill_rate": 0.7302,
+          "waste_rate": 0.1451
+        }
+      }
+    },
+    "sensitivity_cells": 9,
+    "sensitivity_cells_c_cheapest": 9,
+    "quantile_check": {
+      "fresh": {
+        "q_star": 0.4,
+        "share_below": 0.3057,
+        "passes": false
+      },
+      "packaged": {
+        "q_star": 0.75,
+        "share_below": 0.6501,
+        "passes": false
+      },
+      "slow": {
+        "q_star": 0.5,
+        "share_below": 0.467,
+        "passes": false
+      }
+    },
+    "costs": {
+      "fresh": {
+        "c_u": 0.4,
+        "c_o": 0.6,
+        "q_star": 0.4,
+        "families": 9
+      },
+      "packaged": {
+        "c_u": 0.3,
+        "c_o": 0.1,
+        "q_star": 0.75,
+        "families": 8
+      },
+      "slow": {
+        "c_u": 0.4,
+        "c_o": 0.4,
+        "q_star": 0.5,
+        "families": 16
+      }
+    }
+  },
+  "data": {
+    "train_rows": 3000888,
+    "first_date": "2013-01-01",
+    "last_date": "2017-08-15",
+    "stores": 54,
+    "families": 33,
+    "series": 1782,
+    "test_rows": 28512,
+    "test_start": "2017-08-16",
+    "test_end": "2017-08-31",
+    "series_forecast": 1729,
+    "series_never_sold": 53,
+    "stat_series": 24,
+    "development_end": "2017-07-30",
+    "folds": [
+      {
+        "fold": 1,
+        "role": "calibration",
+        "cutoff": "2015-12-15",
+        "window_start": "2015-12-16",
+        "window_end": "2015-12-31"
+      },
+      {
+        "fold": 2,
+        "role": "calibration",
+        "cutoff": "2016-02-29",
+        "window_start": "2016-03-01",
+        "window_end": "2016-03-16"
+      },
+      {
+        "fold": 3,
+        "role": "calibration",
+        "cutoff": "2016-06-15",
+        "window_start": "2016-06-16",
+        "window_end": "2016-07-01"
+      },
+      {
+        "fold": 4,
+        "role": "calibration",
+        "cutoff": "2016-08-31",
+        "window_start": "2016-09-01",
+        "window_end": "2016-09-16"
+      },
+      {
+        "fold": 5,
+        "role": "evaluation",
+        "cutoff": "2016-12-15",
+        "window_start": "2016-12-16",
+        "window_end": "2016-12-31"
+      },
+      {
+        "fold": 6,
+        "role": "evaluation",
+        "cutoff": "2017-02-28",
+        "window_start": "2017-03-01",
+        "window_end": "2017-03-16"
+      },
+      {
+        "fold": 7,
+        "role": "evaluation",
+        "cutoff": "2017-05-15",
+        "window_start": "2017-05-16",
+        "window_end": "2017-05-31"
+      },
+      {
+        "fold": 8,
+        "role": "evaluation",
+        "cutoff": "2017-07-14",
+        "window_start": "2017-07-15",
+        "window_end": "2017-07-30"
+      }
+    ],
+    "calibration_folds": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "evaluation_folds": [
+      5,
+      6,
+      7,
+      8
+    ]
+  },
+  "settings": {
+    "horizon_days": 16,
+    "interval_level": 0.8,
+    "lower_q": 0.1,
+    "upper_q": 0.9,
+    "seed": 42,
+    "min_lag": 16,
+    "bootstrap_samples": 1000,
+    "bootstrap_level": 0.95,
+    "sensitivity_change": 0.5,
+    "python": "3.13"
+  },
+  "rebuild_check": {
+    "panel_identical": true,
+    "holiday_calendar_identical": true,
+    "point_model_identical": true,
+    "sealed_forecasts_identical": true,
+    "point_refit_minutes": 2
+  },
+  "run_times": {
+    "notebook_01_minutes": 2,
+    "notebook_02_first_hours": 3,
+    "notebook_02_cached_minutes": 4,
+    "quantile_fit_minutes_max": 36,
+    "quantile_fits": 16,
+    "final_fit_minutes_max": 6,
+    "notebook_03_cached_minutes": 6,
+    "app_data_minutes": 1
+  },
+  "display": {
+    "holdout_start": "2017-07-31",
+    "holdout_end": "2017-08-15",
+    "holdout_scored_on": "2026-12-08",
+    "holdout_rows": "27,664",
+    "holdout_series": "1,729",
+    "development_end": "2017-07-30",
+    "holdout_wape_lgbm": "0.127",
+    "holdout_wape_lgbm_lo": "0.119",
+    "holdout_wape_lgbm_hi": "0.134",
+    "holdout_mase_lgbm": "0.92",
+    "holdout_mase_lgbm_lo": "0.82",
+    "holdout_mase_lgbm_hi": "1.03",
+    "holdout_bias_lgbm": "+0.4%",
+    "holdout_bias_lgbm_lo": "-0.8%",
+    "holdout_bias_lgbm_hi": "+1.6%",
+    "holdout_rmsle_lgbm": "0.413",
+    "holdout_wape_sma": "0.176",
+    "holdout_wape_sma_lo": "0.167",
+    "holdout_wape_sma_hi": "0.186",
+    "holdout_mase_sma": "1.09",
+    "holdout_mase_sma_lo": "0.98",
+    "holdout_mase_sma_hi": "1.21",
+    "holdout_bias_sma": "+0.6%",
+    "holdout_bias_sma_lo": "-0.6%",
+    "holdout_bias_sma_hi": "+1.9%",
+    "holdout_rmsle_sma": "0.539",
+    "holdout_wape_gap_points": "4.9",
+    "holdout_wape_gap_lo": "4.4",
+    "holdout_wape_gap_hi": "5.4",
+    "holdout_coverage": "82.8%",
+    "holdout_coverage_lo": "82.1%",
+    "holdout_coverage_hi": "83.4%",
+    "holdout_below": "8.6%",
+    "holdout_above": "8.7%",
+    "holdout_width": "38%",
+    "holdout_coverage_large": "80.1%",
+    "holdout_coverage_regular": "82.6%",
+    "holdout_coverage_sparse": "84.7%",
+    "holdout_q_below_fresh": "0.408",
+    "holdout_q_at_or_below_fresh": "0.408",
+    "holdout_q_below_packaged": "0.760",
+    "holdout_q_at_or_below_packaged": "0.760",
+    "holdout_q_below_slow": "0.502",
+    "holdout_q_at_or_below_slow": "0.544",
+    "holdout_total_A_cost_per_sales": "5.5%",
+    "holdout_total_A_fill_rate": "89.9%",
+    "holdout_total_A_waste_rate": "10.5%",
+    "holdout_total_B_cost_per_sales": "3.9%",
+    "holdout_total_B_fill_rate": "93.9%",
+    "holdout_total_B_waste_rate": "6.5%",
+    "holdout_total_C_cost_per_sales": "3.5%",
+    "holdout_total_C_fill_rate": "94.5%",
+    "holdout_total_C_waste_rate": "9.0%",
+    "holdout_fresh_A_cost_per_sales": "6.9%",
+    "holdout_fresh_A_fill_rate": "92.4%",
+    "holdout_fresh_A_waste_rate": "6.6%",
+    "holdout_fresh_B_cost_per_sales": "5.7%",
+    "holdout_fresh_B_fill_rate": "96.4%",
+    "holdout_fresh_B_waste_rate": "6.9%",
+    "holdout_fresh_C_cost_per_sales": "4.8%",
+    "holdout_fresh_C_fill_rate": "93.4%",
+    "holdout_fresh_C_waste_rate": "3.7%",
+    "holdout_packaged_A_cost_per_sales": "4.4%",
+    "holdout_packaged_A_fill_rate": "89.3%",
+    "holdout_packaged_A_waste_rate": "12.2%",
+    "holdout_packaged_B_cost_per_sales": "2.6%",
+    "holdout_packaged_B_fill_rate": "93.3%",
+    "holdout_packaged_B_waste_rate": "6.2%",
+    "holdout_packaged_C_cost_per_sales": "2.5%",
+    "holdout_packaged_C_fill_rate": "95.7%",
+    "holdout_packaged_C_waste_rate": "11.4%",
+    "holdout_slow_A_cost_per_sales": "23.9%",
+    "holdout_slow_A_fill_rate": "57.6%",
+    "holdout_slow_A_waste_rate": "23.2%",
+    "holdout_slow_B_cost_per_sales": "20.0%",
+    "holdout_slow_B_fill_rate": "60.0%",
+    "holdout_slow_B_waste_rate": "14.2%",
+    "holdout_slow_C_cost_per_sales": "20.0%",
+    "holdout_slow_C_fill_rate": "58.6%",
+    "holdout_slow_C_waste_rate": "12.8%",
+    "eval_total_A_cost_per_sales": "6.8%",
+    "eval_total_A_fill_rate": "84.3%",
+    "eval_total_A_waste_rate": "7.0%",
+    "eval_total_B_cost_per_sales": "4.3%",
+    "eval_total_B_fill_rate": "90.5%",
+    "eval_total_B_waste_rate": "4.4%",
+    "eval_total_C_cost_per_sales": "3.9%",
+    "eval_total_C_fill_rate": "91.8%",
+    "eval_total_C_waste_rate": "6.4%",
+    "eval_fresh_A_cost_per_sales": "8.5%",
+    "eval_fresh_A_fill_rate": "87.2%",
+    "eval_fresh_A_waste_rate": "6.1%",
+    "eval_fresh_B_cost_per_sales": "5.6%",
+    "eval_fresh_B_fill_rate": "93.0%",
+    "eval_fresh_B_waste_rate": "4.8%",
+    "eval_fresh_C_cost_per_sales": "5.7%",
+    "eval_fresh_C_fill_rate": "89.2%",
+    "eval_fresh_C_waste_rate": "2.5%",
+    "eval_packaged_A_cost_per_sales": "5.7%",
+    "eval_packaged_A_fill_rate": "83.0%",
+    "eval_packaged_A_waste_rate": "7.1%",
+    "eval_packaged_B_cost_per_sales": "3.5%",
+    "eval_packaged_B_fill_rate": "89.5%",
+    "eval_packaged_B_waste_rate": "4.1%",
+    "eval_packaged_C_cost_per_sales": "2.8%",
+    "eval_packaged_C_fill_rate": "93.4%",
+    "eval_packaged_C_waste_rate": "8.0%",
+    "eval_slow_A_cost_per_sales": "22.9%",
+    "eval_slow_A_fill_rate": "69.1%",
+    "eval_slow_A_waste_rate": "27.7%",
+    "eval_slow_B_cost_per_sales": "15.7%",
+    "eval_slow_B_fill_rate": "74.7%",
+    "eval_slow_B_waste_rate": "15.7%",
+    "eval_slow_C_cost_per_sales": "15.8%",
+    "eval_slow_C_fill_rate": "73.0%",
+    "eval_slow_C_waste_rate": "14.5%",
+    "holdout_cost_gap_c_b": "-0.38",
+    "holdout_cost_gap_c_b_lo": "-0.50",
+    "holdout_cost_gap_c_b_hi": "-0.27",
+    "eval_wape_lightgbm": "0.135",
+    "eval_mase_lightgbm": "0.93",
+    "eval_bias_lightgbm": "-5.3%",
+    "eval_wape_ma28": "0.237",
+    "eval_mase_ma28": "1.29",
+    "eval_bias_ma28": "-5.8%",
+    "eval_wape_ma7": "0.241",
+    "eval_mase_ma7": "1.33",
+    "eval_bias_ma7": "-8.5%",
+    "eval_wape_naive": "0.296",
+    "eval_mase_naive": "1.57",
+    "eval_bias_naive": "-8.8%",
+    "eval_wape_seasonal_ma": "0.177",
+    "eval_mase_seasonal_ma": "1.16",
+    "eval_bias_seasonal_ma": "-5.9%",
+    "eval_wape_seasonal_naive": "0.217",
+    "eval_mase_seasonal_naive": "1.37",
+    "eval_bias_seasonal_naive": "-8.8%",
+    "stat24_wape_ets": "0.156",
+    "stat24_mase_ets": "1.00",
+    "stat24_bias_ets": "-7.8%",
+    "stat24_wape_lightgbm": "0.125",
+    "stat24_mase_lightgbm": "0.82",
+    "stat24_bias_lightgbm": "-2.8%",
+    "stat24_wape_ma28": "0.241",
+    "stat24_mase_ma28": "1.31",
+    "stat24_bias_ma28": "-6.1%",
+    "stat24_wape_ma7": "0.230",
+    "stat24_mase_ma7": "1.25",
+    "stat24_bias_ma7": "-11.2%",
+    "stat24_wape_naive": "0.296",
+    "stat24_mase_naive": "1.51",
+    "stat24_bias_naive": "-9.3%",
+    "stat24_wape_sarima": "0.146",
+    "stat24_mase_sarima": "0.98",
+    "stat24_bias_sarima": "-4.0%",
+    "stat24_wape_sarimax": "0.137",
+    "stat24_mase_sarimax": "0.90",
+    "stat24_bias_sarimax": "-4.7%",
+    "stat24_wape_seasonal_ma": "0.165",
+    "stat24_mase_seasonal_ma": "1.12",
+    "stat24_bias_seasonal_ma": "-6.3%",
+    "stat24_wape_seasonal_naive": "0.196",
+    "stat24_mase_seasonal_naive": "1.20",
+    "stat24_bias_seasonal_naive": "-11.6%",
+    "eval_wape_lightgbm_min": "0.112",
+    "eval_wape_lightgbm_max": "0.179",
+    "eval_bias_lightgbm_min": "-6.7%",
+    "eval_bias_lightgbm_max": "-4.1%",
+    "eval_rmsle_lightgbm": "0.420",
+    "eval_rmsle_seasonal_ma": "0.516",
+    "eval_wape_seasonal_ma_min": "0.135",
+    "eval_wape_seasonal_ma_max": "0.276",
+    "eval_family_wape_BOOKS": "0.97",
+    "eval_family_wape_BABY CARE": "1.28",
+    "eval_family_wape_GROCERY I": "0.13",
+    "eval_coverage_lgbm_quantile": "74.7%",
+    "eval_width_lgbm_quantile": "32%",
+    "eval_above_lgbm_quantile": "14.9%",
+    "eval_below_lgbm_quantile": "10.5%",
+    "eval_pinball_lgbm_quantile": "0.036",
+    "eval_coverage_lgbm_quantile_calibrated": "78.5%",
+    "eval_width_lgbm_quantile_calibrated": "36%",
+    "eval_above_lgbm_quantile_calibrated": "13.2%",
+    "eval_below_lgbm_quantile_calibrated": "8.2%",
+    "eval_pinball_lgbm_quantile_calibrated": "0.036",
+    "eval_coverage_lgbm_residual": "80.2%",
+    "eval_width_lgbm_residual": "45%",
+    "eval_above_lgbm_residual": "12.2%",
+    "eval_below_lgbm_residual": "7.6%",
+    "eval_pinball_lgbm_residual": "0.039",
+    "eval_coverage_sarimax_builtin": "81.2%",
+    "eval_width_sarimax_builtin": "43%",
+    "eval_above_sarimax_builtin": "13.7%",
+    "eval_below_sarimax_builtin": "5.1%",
+    "eval_pinball_sarimax_builtin": "0.041",
+    "eval_coverage_deployed_min": "73.3%",
+    "eval_coverage_deployed_max": "82.3%",
+    "cost_fresh_c_u": "0.40",
+    "cost_fresh_c_o": "0.60",
+    "cost_fresh_q_star": "0.40",
+    "cost_fresh_families": "9",
+    "cost_packaged_c_u": "0.30",
+    "cost_packaged_c_o": "0.10",
+    "cost_packaged_q_star": "0.75",
+    "cost_packaged_families": "8",
+    "cost_slow_c_u": "0.40",
+    "cost_slow_c_o": "0.40",
+    "cost_slow_q_star": "0.50",
+    "cost_slow_families": "16",
+    "eval_q_below_fresh": "0.306",
+    "eval_q_below_packaged": "0.650",
+    "eval_q_below_slow": "0.467",
+    "sensitivity_cells": "9",
+    "sensitivity_c_cheapest": "9",
+    "train_rows": "3,000,888",
+    "first_date": "2013-01-01",
+    "last_date": "2017-08-15",
+    "stores": "54",
+    "families": "33",
+    "series": "1,782",
+    "series_forecast": "1,729",
+    "series_never_sold": "53",
+    "stat_series": "24",
+    "test_rows": "28,512",
+    "test_start": "2017-08-16",
+    "test_end": "2017-08-31",
+    "folds": "8",
+    "calibration_folds": "1 to 4",
+    "evaluation_folds": "5 to 8",
+    "fold1_start": "2015-12-16",
+    "fold1_end": "2015-12-31",
+    "fold2_start": "2016-03-01",
+    "fold2_end": "2016-03-16",
+    "fold3_start": "2016-06-16",
+    "fold3_end": "2016-07-01",
+    "fold4_start": "2016-09-01",
+    "fold4_end": "2016-09-16",
+    "fold5_start": "2016-12-16",
+    "fold5_end": "2016-12-31",
+    "fold6_start": "2017-03-01",
+    "fold6_end": "2017-03-16",
+    "fold7_start": "2017-05-16",
+    "fold7_end": "2017-05-31",
+    "fold8_start": "2017-07-15",
+    "fold8_end": "2017-07-30",
+    "horizon": "16",
+    "interval_level": "80%",
+    "lower_q": "0.1",
+    "upper_q": "0.9",
+    "seed": "42",
+    "min_lag": "16",
+    "bootstrap_samples": "1,000",
+    "bootstrap_level": "95%",
+    "sensitivity_change": "50%",
+    "python": "3.13",
+    "run_notebook_01_minutes": "2",
+    "run_notebook_02_first_hours": "3",
+    "run_notebook_02_cached_minutes": "4",
+    "run_quantile_fit_minutes_max": "36",
+    "run_quantile_fits": "16",
+    "run_final_fit_minutes_max": "6",
+    "run_notebook_03_cached_minutes": "6",
+    "run_app_data_minutes": "1",
+    "rebuild_point_refit_minutes": "2"
+  }
+}
