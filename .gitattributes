@@ -1,0 +1,14 @@
+# Hashed files keep the exact bytes they had when hashed (see reports/frozen_manifest.json).
+# src/gbm.py and src/intervals.py were hashed with CRLF line endings, the others with LF.
+src/features.py text eol=lf
+src/decision.py text eol=lf
+src/forecast.py text eol=lf
+src/gbm.py text eol=crlf
+src/intervals.py text eol=crlf
+reports/frozen_manifest.json text eol=lf
+reports/holdout_run.json text eol=lf
+reports/holdout_metrics.csv text eol=lf
+reports/holdout_bootstrap.csv text eol=lf
+reports/holdout_intervals.csv text eol=lf
+reports/holdout_policies.csv text eol=lf
+reports/holdout_quantiles.csv text eol=lf
