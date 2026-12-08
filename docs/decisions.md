@@ -284,3 +284,64 @@ Project steps:
   - data/processed/forecasts/intervals.parquet: every method before and after calibration;
   - reports/interval_coverage.csv and reports/metrics_by_{fold,family,store_type,horizon}.csv;
   - reports/figures/interval_coverage.png and interval_example.png.
+
+## Step 7: Reorder decision, freeze and the single holdout run
+
+Step 7 is done in two parts. Part A (Part 2 of notebook 03) decides the ordering policy on the backtest folds. Part B freezes the chosen artifacts, trains the final model and scores the holdout once. The rules below, up to and including the freeze plan, were written before any policy was scored.
+
+- **Cost types, an assumption.** The data has no prices, margins or shelf life, so every cost below is an assumption, stated per unit of sales as a share of the retail price. Families are grouped by one rule (`decision.COST_TYPES`): fresh if perishable; otherwise packaged if a consumable family that is not sparse by the Step 6 group rule; otherwise slow.
+
+  | Type | Families | c_u | c_o | q* = c_u / (c_u + c_o) |
+  |---|---|---|---|---|
+  | fresh (9) | BREAD/BAKERY, DAIRY, DELI, EGGS, MEATS, POULTRY, PREPARED FOODS, PRODUCE, SEAFOOD | 0.40 | 0.60 | 0.40 |
+  | packaged (8) | BEVERAGES, CLEANING, FROZEN FOODS, GROCERY I, GROCERY II, HOME CARE, LIQUOR,WINE,BEER, PERSONAL CARE | 0.30 | 0.10 | 0.75 |
+  | slow (16) | the 11 Step 6 sparse families, plus AUTOMOTIVE, CELEBRATION, HOME AND KITCHEN I and II, PLAYERS AND ELECTRONICS | 0.40 | 0.40 | 0.50 |
+
+  - fresh: a stockout loses the margin (assumed 40% of the price); an unsold unit mostly spoils and loses its cost less a little markdown recovery (0.60).
+  - packaged: a stockout loses the margin (0.30); an unsold unit stays on the shelf and costs only capital, space and handling (0.10).
+  - slow: general merchandise has a higher margin (0.40), but leftover stock sits for weeks with markdown and obsolescence risk (0.40).
+  - Each day's order is judged on its own, with no stock carried to the next day. For packaged goods "waste" therefore means overstock priced at c_o, not goods thrown away. Families are counted in units or kilograms, so costs are also shown relative to sales.
+- **How the q* quantiles are produced.** The Step 6 residual calibration is extended to any quantile level: the LightGBM forecast is moved by the folds 1 to 4 conformal q quantile of the log1p residuals in its horizon day x family group cell (`intervals.residual_quantile`, unchanged from Step 6). It takes seconds per level, whereas a LightGBM quantile model takes up to 36 minutes per level and fold and strained memory in Step 6.
+  - Quantiles are produced for every level used (the three base q* values and all sensitivity levels) and sorted row by row (`decision.sort_quantiles`); crossings are counted before sorting. The share of base orders outside the deployed 80% interval is reported; nothing is clipped.
+  - **The check this route must pass,** with the margins of the Step 6 interval rule, per cost type at its base q*, on evaluation folds 5 to 8: q* lies within 5 points of the range from the share of actuals below the quantile to the share at or below it, pooled (a range, because many sparse actuals and quantiles are both zero), and within 10 points on every evaluation fold; and the quantile has a lower pinball loss at level q* than the mean forecast used in its place.
+  - **Fallback for a type that fails:** LightGBM quantile models at that level for folds 1 to 8, calibrated on folds 1 to 4 with the Step 6 tail shift, and checked again.
+  - Quantiles are judged with pinball loss on evaluation folds only. The newsvendor cost of an order equals (c_u + c_o) times its pinball loss at q*, so the quantile judgement and the cost comparison agree by construction.
+- **Three policies, compared on evaluation folds 5 to 8,** on rows with a known actual:
+  - A: the same weekday last week (the `seasonal_naive` baseline, which reads data up to the cutoff only);
+  - B: the LightGBM mean forecast;
+  - C: the residual q* quantile of the row's cost type.
+
+  Each is scored by cost (c_u x shortage + c_o x leftover), fill rate (units sold from the order over actual units) and waste rate (leftover units over ordered units), by cost type, by fold and in total.
+- **Choice rule:** one policy for all types, the one with the lowest total evaluation cost at the base costs. A type where another policy is cheaper is reported, not switched.
+- **Sensitivity:** c_u and c_o are each multiplied by 0.5, 1 and 1.5 (a 3 x 3 grid). q* is recomputed for each cell and policy C produced again at the new level.
+- **Freeze plan for part B.**
+  - Frozen: the LightGBM point model and the 0.1 and 0.9 quantile models (setting leaves63_min100); the quantile interval shifts and the residual shifts at each type's q*, both from **folds 1 to 4 only**, exactly as evaluated (shifts refitted on folds 1 to 8 were never evaluated, so the holdout would be their first test); the Step 6 family groups; the cost types, c_u, c_o and q*; the chosen policy; folds.json, holdout.json and the source modules used (features, gbm, intervals, decision, forecast). A manifest in data/processed/frozen/ holds the SHA-256 of each.
+  - The final models are trained by the same procedure as every fold, with the cutoff at the development end (2017-07-30): training rows from 2014-05-01 to 2017-07-14, early stopping on 2017-07-15 to 2017-07-30 (100 rounds patience, at most 3,000). The tree count is the best iteration on that window, with no refit including the stopping window (as in Step 5). The same holds for the 0.1 and 0.9 models. Holdout features read sales up to 2017-07-30 only. The best iteration is reported against the range seen on the eight folds.
+- **The residual route failed its check, and the fallback was not run, a deviation from the rule above.** Results on evaluation folds 5 to 8:
+
+  | Type | q* | Share of actuals below / at or below the quantile | Worst fold gap | Pinball loss, quantile against mean forecast |
+  |---|---|---|---|---|
+  | fresh | 0.40 | 0.306 / 0.306 (9.4 points short) | 13.8 points | 2% higher |
+  | packaged | 0.75 | 0.650 / 0.650 (10.0 points short) | 13.6 points | 21% lower |
+  | slow | 0.50 | 0.467 / 0.510 (inside the range) | 1.1 points | 0.3% higher |
+
+  - The shortfall is the evaluation-period under-forecast found in Step 6. On the calibration folds the same quantiles reach 0.367 (fresh) and 0.771 (packaged). Sales grew faster in folds 5 to 8, and shifts fitted on folds 1 to 4 cannot carry that growth. Fresh is also short on the calibration folds, because the calibration cells are family groups, not cost types.
+  - The fallback would have taken 16 to 24 more LightGBM fits, 3 to 8 hours run one at a time. Quantile models calibrated on the same folds 1 to 4 would very likely fall short the same way: the Step 6 calibrated quantile models left 13.2% of evaluation actuals above their 0.9 bound against 10%. The residual route was therefore kept.
+  - The coverage shortfall of the fresh and packaged quantiles is a known limitation, carried into the holdout run and the README.
+  - Produced levels never crossed (0 of 215,392 rows before sorting).
+- **Policy results on the evaluation folds, base costs** (reports/policy_comparison.csv, reports/figures/policy_cost.png):
+
+  | Policy | Cost (share of sales) | Fill rate | Waste rate |
+  |---|---|---|---|
+  | A, same weekday last week | 0.068 | 0.843 | 0.070 |
+  | B, mean forecast | 0.043 | 0.905 | 0.044 |
+  | C, q* quantile | 0.039 | 0.918 | 0.064 |
+
+  - **Chosen policy, by the rule: C.** It has the lowest total cost, 11% below B and 43% below A.
+  - By type: C is cheapest for packaged (0.028 against 0.035 for B). For fresh, B is slightly cheaper (0.056 against 0.057), and for slow the two are within 0.3% (0.1570 against 0.1575). By the rule, no type is switched. C's gain is on packaged goods, which carry about 65% of sales and have a q* well above the median, and the cost sum is in sales units, so packaged dominates the total.
+  - C is cheaper than B in every evaluation fold. A is the most expensive policy in every fold, though only just in fold 8 (0.041 against 0.040 for B), where the seasonal naive was unbiased.
+  - **Sensitivity:** C has the lowest total cost in all nine cells of the 3 x 3 grid. By type, B is cheaper in exactly the 9 of 27 type-cells where q* lies between 0.40 and 0.57, by at most 3%. C is cheaper in every cell with q* at or below 0.33 or at or above 0.60: a quantile away from the middle adds what the mean cannot.
+- **How the known weaknesses affect the policies.**
+  - Under-forecasting during growth: B's fill rate falls from 0.916 on the slower-growing 70% of rows to 0.864 on the fastest-growing 30%. C's high packaged quantile makes up part of the gap (0.889), at the price of more waste (8.6% against 5.8% for B on those rows).
+  - The fresh quantile at 0.40 orders below the forecast. It cuts waste to 2.5% but loses more sales than B, so on fresh the mean forecast is level with or better than the quantile.
+  - Sparse families cost 17% of their sales under B and C and 24% under A, with fill rates of about 0.70. 34% of sparse actuals are zero, but at q* 0.50 the quantile is zero on only 7% of rows, because the log-scale cells pool sparse series with very different levels. No policy handles intermittent demand well, and such series would need a method for intermittent demand, which is beyond this project.
