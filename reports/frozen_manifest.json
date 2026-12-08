@@ -1,0 +1,23 @@
+{
+  "frozen_at": "2026-12-08T20:57:20",
+  "sha256": {
+    "models/frozen/lgbm_point.txt": "9811e1c2d36f97a48d06e9dd67bccf0fec02a2a0027ab4a4674cd1893247db9d",
+    "models/frozen/lgbm_q10.txt": "d1875610fdc24d1a6fb5bdd2c7bc283dbeca2deb92e0541f556a8e5681e00fcd",
+    "models/frozen/lgbm_q90.txt": "1aaa7708777c0ba74af16e77434cb52e196f4b4b5ea6b8e97ba2f0f75ca957a8",
+    "data/processed/frozen/quantile_shifts.csv": "d8261f383ad7acab08a2dabc4a66758e0b7765fa41b7582601da4bb811092b93",
+    "data/processed/frozen/residual_shifts.csv": "9459cfe1c15d16c1871837d203ec4383f89d34bcc15810520efaa0d33393f928",
+    "data/processed/frozen/family_groups.csv": "751841ab80c812174006fb053fdf3995ae41483af6bdaf60d9f3ce0d47f607f5",
+    "data/processed/frozen/costs.csv": "3c20a5e334d4b1a57941b2f665867684e373338ab4c01b9a5b10962ceab2b893",
+    "data/processed/frozen/policy.json": "9e77342589a976c3fb500103afc9f23653cad2fe05181042be143a9a7c87c911",
+    "data/processed/frozen/feature_settings.json": "cb67ace6584c48cf126cfd7dc0a9865f66d959b8041e909c4bddbca688e83bb4",
+    "data/processed/frozen/folds.json": "3ab904e4529eba6c0b25de0dc3031b4cc183674aec5f576034bf2b94e2175e69",
+    "data/processed/frozen/holdout.json": "0ecdc6a96f54554799ec788b7508db8f00a18902edb1ffac50889a826eda52b5",
+    "src/features.py": "e6c58f0d72dd0351901ce4db34da1c4ac22f6d613eca71146484e16bbcd9bbe1",
+    "src/gbm.py": "5bcd3d709686bcafff656cfa93e895938d4c5755d14505e8dde202313eb32853",
+    "src/intervals.py": "e4d1514f45d2e876659e28a05729d4a540b94deadf1369b1b2ec1f3216b8c8af",
+    "src/decision.py": "0d4ec3ac074c5b2cf404457525969c39356d06017ee7a230ba8429101f41340c",
+    "src/forecast.py": "e0ead69cfc6577e8613ed160f04a03db4e5c7ba0b5bc763ffd8b4056802772d4",
+    "data/processed/panel.parquet": "a9bec75cdcffe63ed28798bfc4bba2e067eb42c3b303aa2eed03c4dc74887c4d",
+    "data/processed/holiday_calendar.parquet": "46a345ad90007ed8bf16d64f4cf0739322fdea4f8d1d647d2e138efec381ca90"
+  }
+}

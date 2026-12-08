@@ -1,0 +1,19 @@
+{
+  "manifest_sha256": "351ef5a3e5594c4b2413e9ff369b57bb05519a196badb6424e1e0eda18208508",
+  "sealed_at": "2026-12-08T20:57:31",
+  "forecasts": {
+    "data/processed/holdout_run/holdout_forecasts.parquet": "8efd1c98ea6734ab65163d4f30fbb94676d0a76a3dbdd5ce0166fc084435e7e9"
+  },
+  "forecast_rows": 27664,
+  "crossed_q10_q90": 2,
+  "crossed_quantiles": 0,
+  "results": {
+    "data/processed/holdout_run/holdout_scored.parquet": "fdf16ec6bb8cf9adc41cbaa7328bde1dfbeebe37b0d2fa7d17bb2aa12e37292a",
+    "data/processed/holdout_run/holdout_metrics.csv": "a92f60976c181e1ba4a422e3ba801f6aa0c5e55ee5a0c3b68d1f7289ca834338",
+    "data/processed/holdout_run/holdout_bootstrap.csv": "2962f9adb120f96882e4c7fef4526131b7d2929e8fcdd066e787d39818a89979",
+    "data/processed/holdout_run/holdout_intervals.csv": "e5b1c14a5ab432d1a6c53f45b3c8d55d0fc74667b82a1e2d816f4b9a1bbcf568",
+    "data/processed/holdout_run/holdout_policies.csv": "019cd33491f81855891f82de1c1b5b00ca6cc8eda5efb20733d839b689374ae3",
+    "data/processed/holdout_run/holdout_quantiles.csv": "1adf8ed2df0a361e0e25352ca6b3085fea371b1685d40e49d2b25170a8840872"
+  },
+  "scored_at": "2026-12-08T20:57:32"
+}

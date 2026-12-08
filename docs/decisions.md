@@ -317,6 +317,7 @@ Step 7 is done in two parts. Part A (Part 2 of notebook 03) decides the ordering
 - **Freeze plan for part B.**
   - Frozen: the LightGBM point model and the 0.1 and 0.9 quantile models (setting leaves63_min100); the quantile interval shifts and the residual shifts at each type's q*, both from **folds 1 to 4 only**, exactly as evaluated (shifts refitted on folds 1 to 8 were never evaluated, so the holdout would be their first test); the Step 6 family groups; the cost types, c_u, c_o and q*; the chosen policy; folds.json, holdout.json and the source modules used (features, gbm, intervals, decision, forecast). A manifest in data/processed/frozen/ holds the SHA-256 of each.
   - The final models are trained by the same procedure as every fold, with the cutoff at the development end (2017-07-30): training rows from 2014-05-01 to 2017-07-14, early stopping on 2017-07-15 to 2017-07-30 (100 rounds patience, at most 3,000). The tree count is the best iteration on that window, with no refit including the stopping window (as in Step 5). The same holds for the 0.1 and 0.9 models. Holdout features read sales up to 2017-07-30 only. The best iteration is reported against the range seen on the eight folds.
+  - This plan was carried out as written in part B, with the additions listed there.
 - **The residual route failed its check, and the fallback was not run, a deviation from the rule above.** Results on evaluation folds 5 to 8:
 
   | Type | q* | Share of actuals below / at or below the quantile | Worst fold gap | Pinball loss, quantile against mean forecast |
@@ -345,3 +346,59 @@ Step 7 is done in two parts. Part A (Part 2 of notebook 03) decides the ordering
   - Under-forecasting during growth: B's fill rate falls from 0.916 on the slower-growing 70% of rows to 0.864 on the fastest-growing 30%. C's high packaged quantile makes up part of the gap (0.889), at the price of more waste (8.6% against 5.8% for B on those rows).
   - The fresh quantile at 0.40 orders below the forecast. It cuts waste to 2.5% but loses more sales than B, so on fresh the mean forecast is level with or better than the quantile.
   - Sparse families cost 17% of their sales under B and C and 24% under A, with fill rates of about 0.70. 34% of sparse actuals are zero, but at q* 0.50 the quantile is zero on only 7% of rows, because the log-scale cells pool sparse series with very different levels. No policy handles intermittent demand well, and such series would need a method for intermittent demand, which is beyond this project.
+
+### Part B: freeze and the single holdout run
+
+Logic in `src/forecast.py`, results in Part 3 of notebook 03. `src/holdout_report.py` only presents saved results, so it is not frozen.
+
+- **Holdout sales were never loaded before the run.** `forecast.load_forecast_panel` reads the panel up to the cutoff with sales, and the holdout dates without sales, closure or recording flags (all three are known only once a day's sales are in). Calendar, holidays, promotions and store attributes, which are known in advance, are kept. The feature table is built by the same `features.build_features` as every fold. A test checks that this masked panel gives exactly the same window features as the full one.
+- **The final run is fold 0**, a fold-shaped record with the cutoff at 2017-07-30 and the window from holdout.json, so `gbm.run_fold` and its masks are reused unchanged.
+- **Final models** (fitted one per call with `python -m src.forecast --fit point|q10|q90`, 2 to 6 minutes each, with at least 5 GB free before each; 1,748,143 training rows):
+
+  | Model | Best iteration | Range over folds 1 to 8 (median) |
+  |---|---|---|
+  | point | 433 | 140 to 2,736 (1,307) |
+  | 0.1 quantile | 463 | 305 to 2,999 (2,301) |
+  | 0.9 quantile | 1,403 | 865 to 2,998 (1,950) |
+
+- **What was frozen** (data/processed/frozen/ and models/frozen/, with the SHA-256 of each item in data/processed/frozen/manifest.json, copied to reports/frozen_manifest.json): the three models; the quantile interval shifts and the residual shifts at q\* 0.40, 0.50 and 0.75, refitted from the saved backtest forecasts of folds 1 to 4 (the values Parts 1 and 2 used); the family groups; the cost table; the policy (C, the residual route, the deployed interval method); the feature and fit settings; folds.json and holdout.json; and the hashes of src/features.py, gbm.py, intervals.py, decision.py and forecast.py.
+- **Additions to the freeze plan:**
+  - panel.parquet and holiday_calendar.parquet are hashed too, as inputs of the final forecast;
+  - `gbm.fit_cached` returns the model file it used, so the frozen copy is the exact model that was fitted. Fold forecasts do not change.
+- **Rehearsal before the run.** The whole pipeline (freeze, sealed forecast, scoring, refusal after tampering) ran first on fold 8 as if it were the final fold, on development data, with output outside the project. It reproduced the saved fold 8 forecasts, calibrated intervals and seasonal moving average exactly, the q\* orders to rounding, and the Part 2 policy costs of fold 8.
+- **Write-once run** (`forecast.run_holdout`):
+  1. verify the manifest;
+  2. forecast from the frozen files only;
+  3. save the forecasts and record their hash (sealed) before any actual is read;
+  4. read the actuals, score, and record the hash of every result.
+
+  A rerun verifies the manifest, the sealed forecasts and every result against data/processed/holdout_run/holdout_run.json and loads them. Any difference raises and nothing is reported. The holdout was scored once, on 2026-12-08; the second notebook run reported "verified, not rescored".
+- **Uncertainty.** 95% intervals come from 1,000 resamples of whole series (seed 42), since days within a series are correlated. The evaluation-fold mean and range are shown next to each holdout value (reports/holdout_vs_backtest.csv).
+- **Holdout results** (1,729 series, 27,664 series-days, no closed store-day; reports/holdout_*.csv):
+
+  | Model | WAPE | MASE | Bias | RMSLE |
+  |---|---|---|---|---|
+  | seasonal moving average (best baseline) | 0.176 (0.167 to 0.186) | 1.09 (0.98 to 1.21) | +0.006 | 0.539 |
+  | LightGBM | 0.127 (0.119 to 0.135) | 0.92 (0.82 to 1.03) | +0.004 (-0.008 to +0.016) | 0.413 |
+
+  - LightGBM's WAPE is 4.9 points (4.4 to 5.4) lower than the baseline's and lies inside its evaluation-fold range (0.112 to 0.179).
+  - Calibrated 80% intervals: coverage 82.8% (82.1% to 83.4%), 8.6% of actuals below and 8.7% above, width 38% of sales. On the evaluation folds: 78.5% (73.3% to 82.3% by fold), 8.3% below and 13.2% above.
+  - Order quantiles: the share of actuals below the q\* order is 0.408 for fresh (q\* 0.40), 0.760 for packaged (0.75), and 0.502 to 0.544 for slow (0.50).
+
+  | Policy | Cost (share of sales) | Fill rate | Waste rate |
+  |---|---|---|---|
+  | A, same weekday last week | 0.055 | 0.899 | 0.105 |
+  | B, mean forecast | 0.039 | 0.939 | 0.065 |
+  | C, q\* quantile (chosen) | 0.035 | 0.945 | 0.090 |
+
+  C minus B: -0.38 points of sales (-0.50 to -0.27). By type, C is cheapest for fresh (0.048 against 0.057 for B and 0.069 for A) and packaged (0.025 against 0.026 and 0.044). For slow, B and C are level (0.1995 and 0.2000; A 0.239).
+- **Diagnostics after the run, with no change to any model, interval, cost or policy:**
+  - The evaluation-fold under-forecast did not recur (bias +0.4%). Holdout sales were 9.5% above the same weekdays a year earlier, within the evaluation folds' range. The fastest-growing tenth of series is still under-forecast by 17%, but it holds 4% of sales, and slightly over-forecast middle deciles offset it.
+  - This is why the order quantiles were on target and the misses balanced, where both fell short on the evaluation folds. One 16-day window does not show that the growth weakness is gone.
+  - Sparse families: WAPE 0.63, 36% zero actuals. BOOKS is forecast at 4.5 times its sales. SCHOOL AND OFFICE SUPPLIES is forecast at 15% of its sales during its August back-to-school peak.
+- **Known limitations, for the README:**
+  - Observed sales are not demand: stockouts cap sales, so fill rate and waste are measured against sales, not true demand.
+  - Every cost is an assumption; the data has no prices, margins or shelf life. The policy ranking held under a 50% change of each cost on the backtest folds.
+  - The order quantiles depend on the level being right. Calibrated on folds 1 to 4, fresh and packaged fell about 10 points short of their levels on the evaluation folds, when sales grew faster than the model followed. On the holdout they were on target, but under fast growth they will order too little again.
+  - Sparse and intermittent families (11 families) are poorly forecast by every model and would need a method for intermittent demand.
+  - This is a backtest, not a promise of savings. Each day's order is judged on its own, with no stock carried over. A real retailer would add lead times, shelf life, minimum order and pack sizes, substitution between products, budget and space limits, and service-level targets.

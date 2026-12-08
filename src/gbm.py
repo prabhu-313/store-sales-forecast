@@ -14,6 +14,7 @@ clipped at zero. Closed and unrecorded days are never targets.
 """
 
 import gc
+from pathlib import Path
 
 import joblib
 import lightgbm as lgb
@@ -99,19 +100,19 @@ def fit(
 
 def fit_cached(
     x_train, y_train, x_valid, y_valid, params: dict, fold_number: int, config: str, max_rounds: int = MAX_ROUNDS
-) -> lgb.Booster:
+) -> tuple[lgb.Booster, Path]:
     """fit, saved to models/lgbm under a hash of its inputs and reloaded on a rerun.
 
-    The saved model holds only the trees up to the best iteration.
+    The saved model holds only the trees up to the best iteration. Returns the
+    model and its file, so the final model can be frozen from that exact file.
     """
     key = joblib.hash((params, max_rounds, list(x_train.columns), x_train, y_train, x_valid, y_valid))
     path = _model_path(fold_number, config, key)
-    if path.exists():
-        return lgb.Booster(model_file=str(path))
-    booster = fit(x_train, y_train, x_valid, y_valid, params, max_rounds)
-    MODEL_DIR.mkdir(parents=True, exist_ok=True)
-    booster.save_model(str(path), num_iteration=booster.best_iteration)
-    return lgb.Booster(model_file=str(path))
+    if not path.exists():
+        booster = fit(x_train, y_train, x_valid, y_valid, params, max_rounds)
+        MODEL_DIR.mkdir(parents=True, exist_ok=True)
+        booster.save_model(str(path), num_iteration=booster.best_iteration)
+    return lgb.Booster(model_file=str(path)), path
 
 
 def predict(booster: lgb.Booster, x: pd.DataFrame) -> np.ndarray:
@@ -147,7 +148,7 @@ def run_fold(
     y_train = table.loc[masks["train"], "y"].to_numpy()
     x_valid = features.model_matrix(table[masks["valid"]])
     y_valid = table.loc[masks["valid"], "y"].to_numpy()
-    booster = fit_cached(x_train, y_train, x_valid, y_valid, {**params}, int(fold["fold"]), config, max_rounds)
+    booster, model_file = fit_cached(x_train, y_train, x_valid, y_valid, {**params}, int(fold["fold"]), config, max_rounds)
     rows_train = len(x_train)
     del x_train, y_train
     gc.collect()
@@ -170,6 +171,7 @@ def run_fold(
         "rows_valid": len(x_valid),
         "best_iteration": booster.current_iteration(),
         "valid_wape": metrics.wape(y_valid, valid_forecast),
+        "model_file": str(model_file),
     }
     importance = pd.Series(booster.feature_importance("gain"), index=booster.feature_name(), name=int(fold["fold"]))
     return out, info, importance, ratios
