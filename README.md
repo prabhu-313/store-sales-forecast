@@ -339,9 +339,11 @@ data/, models/                local only (gitignored): raw and processed data, f
 
 ## Data usage
 
-The data belongs to the Kaggle competition "Store Sales - Time Series Forecasting" (Corporacion
-Favorita) and is used under the competition's rules. It is not included in this repository. Download it
-yourself with a Kaggle account after accepting the rules. The app is a demonstration on public data, not
+The data belongs to the Kaggle competition
+["Store Sales - Time Series Forecasting"](https://www.kaggle.com/competitions/store-sales-time-series-forecasting)
+(Corporacion Favorita) and is used under the
+[competition's rules](https://www.kaggle.com/competitions/store-sales-time-series-forecasting/rules).
+It is not included in this repository. Download it yourself with a Kaggle account after accepting the rules. The app is a demonstration on public data, not
 a replenishment system.
 
 ## License
